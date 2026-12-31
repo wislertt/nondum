@@ -1,0 +1,37 @@
+{
+    "name": "nondum",
+    "version": "0.0.0",
+    "description": "Check and list TODO-style comment markers, with owners and dates.",
+    "keywords": [
+        "cli",
+        "comments",
+        "lint",
+        "todo"
+    ],
+    "license": "Apache-2.0",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/wislertt/nondum.git",
+        "directory": "nodejs"
+    },
+    "bin": {
+        "nondum": "dist/cli.js"
+    },
+    "files": [
+        "dist"
+    ],
+    "type": "module",
+    "exports": {},
+    "scripts": {
+        "build": "tsc -p tsconfig.json",
+        "typecheck-tests": "tsc -p tsconfig.test.json",
+        "test": "bun run build && bun run typecheck-tests && node --test \"tests/**/*.test.ts\""
+    },
+    "devDependencies": {
+        "@types/node": "^22.20.8",
+        "typescript": "^7.1.2"
+    },
+    "engines": {
+        "node": ">=22"
+    }
+}

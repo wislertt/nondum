@@ -42,7 +42,9 @@ jobs:
                   cache: false # a publishing job restores no cache
 
             - name: install-dependencies
-              run: uv sync --all-extras --all-groups --frozen --all-packages
+              run: |
+                  bun install --frozen-lockfile --cwd nodejs --ignore-scripts
+                  uv sync --all-extras --all-groups --frozen --all-packages
 
             - name: setup-path
               run: echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"

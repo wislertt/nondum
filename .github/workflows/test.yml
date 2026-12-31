@@ -45,12 +45,14 @@ jobs:
             - name: cache-deps
               env:
                   CACHE_KEY_PREFIX: deps-${{ github.workflow }}-${{ github.job }}-${{ runner.os }}-${{ matrix.python-version }}
-                  CACHE_KEY_DEPS: ${{ hashFiles('Cargo.lock', 'uv.lock') }}
+                  CACHE_KEY_DEPS: ${{ hashFiles('Cargo.lock', 'nodejs/bun.lock', 'nodejs/package.json', 'uv.lock') }}
               uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: |
                       ${{ github.workspace }}/.venv
+                      nodejs/node_modules
                       target
+                      ~/.bun/install/cache
                       ~/.cache/ruff
                       ~/.cache/uv
                       ~/.cargo/git/db
@@ -64,7 +66,9 @@ jobs:
                       ${{ env.CACHE_KEY_PREFIX }}-
 
             - name: install-dependencies
-              run: uv sync --all-extras --all-groups --frozen --all-packages
+              run: |
+                  bun install --frozen-lockfile --cwd nodejs --ignore-scripts
+                  uv sync --all-extras --all-groups --frozen --all-packages
 
             - name: setup-path
               run: |

@@ -7,6 +7,7 @@ import typer
 from bake import Context, Step, Steps, console
 from bakelib import (
     BuildTarget,
+    BunSpace,
     DeployJob,
     PythonLibSpace,
     PythonSpace,
@@ -152,10 +153,14 @@ class WheelMixin(RustLibSpace, PythonLibSpace, GitHubReleaseSpace):
             DeployJob("cd", "github-release"),
             # cargo-binstall fetches the release binaries of the crate's version
             DeployJob("cd", "crates", after=("github-release",)),
+            DeployJob("cd", "local-npm"),
+            DeployJob("cd", "npm"),
             # registries keep every version, so only a labelled release branch publishes
             DeployJob("ci", "test-pypi", allow_fail=True, when="release-candidate"),
             DeployJob("ci", "pypi", when="release-candidate"),
             DeployJob("ci", "crates", when="release-candidate"),
+            DeployJob("ci", "local-npm"),
+            DeployJob("ci", "npm", when="release-candidate"),
         ]
 
     def _get_release_assets(self, artifacts_dir: Path) -> list[Path]:
@@ -168,7 +173,7 @@ class WheelMixin(RustLibSpace, PythonLibSpace, GitHubReleaseSpace):
         return extract_release_binaries(artifacts_dir, RELEASE_BIN)
 
     def _get_version(self) -> str:
-        return self._get_consistent_version((RustSpace, PythonSpace))
+        return self._get_consistent_version((RustSpace, PythonSpace, BunSpace))
 
     def _get_build_steps(
         self, version: str, *, target: str | None = None, **options: object

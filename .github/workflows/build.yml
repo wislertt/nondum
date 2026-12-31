@@ -87,7 +87,9 @@ jobs:
                       ${{ env.CACHE_KEY_PREFIX }}-
 
             - name: install-dependencies
-              run: uv sync --all-extras --all-groups --frozen --all-packages
+              run: |
+                  bun install --frozen-lockfile --cwd nodejs --ignore-scripts
+                  uv sync --all-extras --all-groups --frozen --all-packages
 
             - name: setup-path
               run: |

@@ -14,6 +14,8 @@ Use one of these:
 ```sh
 uvx nondum --help                    # run it from PyPI without installing
 uv tool install nondum               # PyPI
+npx nondum --help                    # run it from npm without installing
+npm install --global nondum          # npm, for Node.js 22 or later
 cargo install nondum                 # crates.io, builds from source
 mise use github:wislertt/nondum      # the binary of a GitHub release
 ```

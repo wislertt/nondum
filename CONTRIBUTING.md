@@ -34,4 +34,5 @@ Work is tracked as markdown files under `.tracker/`, committed to git. Read `doc
 ## More to read
 
 - Run the program from source: `cargo run -- --version`.
-- `bake test` runs every test of the crate and of the release tooling (`tests/`), as CI does.
+- `bake test` runs every test of the crate, of the npm package (`nodejs/`) and of the release tooling (`tests/`), as CI does.
+- Read `docs/reference/npm.md` before changing `nodejs/` or how npm gets its packages.

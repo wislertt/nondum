@@ -17,6 +17,7 @@ from scripts.bakefile.mixins import (
     CrateMixin,
     NightlyToolchainMixin,
     NoCoverageServicesMixin,
+    NpmMixin,
     RootPythonLintMixin,
     RootPythonTestMixin,
     UploadGateMixin,
@@ -35,6 +36,7 @@ class MyBakebook(
     RootPythonTestMixin,
     RustSpace,
     PythonSpace,
+    NpmMixin,
     ZervFlowFactory,
     ZervFlowGitHubSettingsSpace,
     SecurityGitHubActionsSpace,
@@ -47,6 +49,7 @@ class MyBakebook(
     bake_manage_content = True
     rust_project_dir = "rust"
     python_project_dir = "python"
+    node_project_dir = "nodejs"
     zerv_flow = ZERV_FLOW_PYTHON_LIB
     # every pull request builds all targets once; its deploys still wait for the label
     ci_build = "always"

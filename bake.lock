@@ -3,7 +3,8 @@ revision = 1
 
 [managed-content.".github/renovate.json5"]
 template = "bakelib.spaces.misc:renovate.json5"
-hash = "sha256:9baab490172c973ae643dc17c6f8f3408a430209cded696e32b6781c61392b6f"
+hash = "sha256:e8088220a924c4d816abd7aa2a4a3ba21a32ee24ddcbcb733a391cc4c1393de2"
+editable.repo = "    packageRules: [\n        {\n            // @types/node follows the oldest Node.js the npm package supports (engines.node)\n            matchPackageNames: [\"@types/node\"],\n            matchUpdateTypes: [\"major\"],\n            enabled: false,\n        },\n    ],\n"
 
 [managed-content.".github/settings.yml"]
 template = "bakelib.spaces.github_settings:github-settings.yml"
@@ -11,24 +12,28 @@ hash = "sha256:f55f17a71a7a7f2ced4f4fbc65c7427e4ef158d160eea07f336e76b158f5cda4"
 
 [managed-content.".github/workflows/build.yml"]
 template = "bakelib.spaces.github_actions:build.yml"
-hash = "sha256:5f7553b104c5d84b067ebd9aeea7c8b8729bc95ee1c15b34c86df5c5a0b2cd66"
+hash = "sha256:89c8754d8c550f22ba84f710b9e860a8fe7f241159a7a674e04f34acdf39afbe"
 
 [managed-content.".github/workflows/cd.yml"]
 template = "bakelib.spaces.github_actions:cd.yml"
-hash = "sha256:a905efdeb3a94396588a2a2583044b7c9b8d8fa5f047581744e279232936aa07"
+hash = "sha256:3afbe6eef6ce88a4faef62cd1facf6034dab0ec3210cdf7ca77b455f04e4d96a"
 
 [managed-content.".github/workflows/ci.yml"]
 template = "bakelib.spaces.github_actions:ci.yml"
-hash = "sha256:25c943b92fa46e4bea068b6ea46e74aa9a0f8207b79ec54ff4ea1fa428179c88"
+hash = "sha256:1fa5b7247e57a23ce39ade578e4faf2abbba81e556b96c9c1cd9e8331c8a5caf"
 editable.deploy_without_env = "    deploy-crates-dry-run:\n        name: deploy-crates-dry-run\n        needs: [zerv-versioning, check-pre-release]\n        if: ${{ needs.check-pre-release.outputs.is_valid != 'true' }}\n        permissions:\n            contents: read\n        uses: $/.github/workflows/deploy-crates.yml\n        with:\n            version: ${{ fromJson(needs.zerv-versioning.outputs.versions).semver }}\n            dry_run: true\n"
 
 [managed-content.".github/workflows/deploy-crates.yml"]
 template = "bakelib.spaces.github_actions:deploy-crates.yml"
-hash = "sha256:0a7fc86fa1269405975cb195846aae632693346b62afff0133ca2e15aaa43f1b"
+hash = "sha256:c73abe644642bb24a0aa12ae82b17faec4088243ca9d7f8dd4eec27bb78c88d4"
+
+[managed-content.".github/workflows/deploy-npm.yml"]
+template = "bakelib.spaces.github_actions:deploy-npm.yml"
+hash = "sha256:ffa7745ed4e28161a9f9a4be22b49f220e308ee243d39ad99f89d001bbc653c4"
 
 [managed-content.".github/workflows/lint.yml"]
 template = "bakelib.spaces.github_actions:lint.yml"
-hash = "sha256:52aa803c1b003f929ccc9fddd48e23e48e52837ece40b5e0d6edfb732b6fa708"
+hash = "sha256:bdd8ce7a514ed14b73f3989559b512e70e342a16816d468103beb1d9434800ea"
 
 [managed-content.".github/workflows/security.yml"]
 template = "bakelib.spaces.github_actions:security.yml"
@@ -40,11 +45,11 @@ hash = "sha256:9377b70f41d3f50a82aff94246f213aa475e82233180c08469f42c356b08737b"
 
 [managed-content.".github/workflows/test.yml"]
 template = "bakelib.spaces.github_actions:test.yml"
-hash = "sha256:0a0edb27afc87b8568e50116e04c5cb151fc2772453b9b4f7276c2aca3a97b35"
+hash = "sha256:ca6df10950d6b421a56e1d0362094a5fe8caeba5898a16450ae7b8380344d09a"
 
 [managed-content.".gitignore"]
 template = "bakelib.spaces.base:gitignore"
-hash = "sha256:ce23031682f6b545c6d51b0ba957e63c1a99f67eba60e954f638062450bf6170"
+hash = "sha256:4721848c14cc6dde89b9e97e727b7d9d40eae9b94e8ecabd4305c63677ca65a7"
 
 [managed-content.".pre-commit-config.yaml"]
 template = "bakelib.spaces.git_hooks:pre-commit-config.yaml"
@@ -77,8 +82,8 @@ hash = "sha256:5c58478e10a3ad2043265fc82e6100f1d0d2f1a179206983e90bfc7fd5c7f546"
 
 [managed-content."AGENTS.md"]
 template = "bakelib.factories:agents.md"
-hash = "sha256:a71d5de1784f0f0a5c55a76ef54e43fb414ce268d581313fc9ce1e5d5f0e176f"
-editable.intro = "nondum is a command-line tool in Rust that checks and lists comment markers such as `TODO`, with owners and dates, in any repository. It ships only a CLI: the Python package carries the program and has no Python code. The crate lives in `rust/`, but the root `Cargo.toml` is a virtual workspace, so run cargo and `bake` from the root.\n"
+hash = "sha256:fdf361be9d52441553b70f170e8a8c790509e9165a0151a41fbaabc1dab8be1f"
+editable.intro = "nondum is a command-line tool in Rust that checks and lists comment markers such as `TODO`, with owners and dates, in any repository. It ships only a CLI: the Python package carries the program and has no Python code, and the npm package in `nodejs/` is a launcher for the program and has nothing to import. The crate lives in `rust/`, but the root `Cargo.toml` is a virtual workspace, so run cargo and `bake` from the root.\n"
 editable.pointers = "- Read `GLOSSARY.md` before naming anything about markers or dates.\n"
 editable.rules = "- During work, run only the related test: `cargo test --test cli` or `cargo test <name>`.\n"
 
@@ -89,8 +94,8 @@ editable.body = "- Keep the CLI the only interface, with no library API for Rust
 
 [managed-content."CONTRIBUTING.md"]
 template = "bakelib.factories:contributing.md"
-hash = "sha256:5ed75d3d8ac3f9d15368c2cb23ff069931ebd7610024c54ed9e647c719fce881"
-editable.repo = "- Run the program from source: `cargo run -- --version`.\n- `bake test` runs every test of the crate and of the release tooling (`tests/`), as CI does.\n"
+hash = "sha256:e23f843e03cb6c8f9c887fe92e5f91d1452d3831fa610e4468d63c4e5db49d64"
+editable.repo = "- Run the program from source: `cargo run -- --version`.\n- `bake test` runs every test of the crate, of the npm package (`nodejs/`) and of the release tooling (`tests/`), as CI does.\n- Read `docs/reference/npm.md` before changing `nodejs/` or how npm gets its packages.\n"
 
 [managed-content."GLOSSARY-MAP.md"]
 template = "bakelib.factories:glossary-map.md"

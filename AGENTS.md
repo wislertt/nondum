@@ -2,7 +2,7 @@
 
 # AGENTS.md
 
-nondum is a command-line tool in Rust that checks and lists comment markers such as `TODO`, with owners and dates, in any repository. It ships only a CLI: the Python package carries the program and has no Python code. The crate lives in `rust/`, but the root `Cargo.toml` is a virtual workspace, so run cargo and `bake` from the root.
+nondum is a command-line tool in Rust that checks and lists comment markers such as `TODO`, with owners and dates, in any repository. It ships only a CLI: the Python package carries the program and has no Python code, and the npm package in `nodejs/` is a launcher for the program and has nothing to import. The crate lives in `rust/`, but the root `Cargo.toml` is a virtual workspace, so run cargo and `bake` from the root.
 
 ## Commands
 

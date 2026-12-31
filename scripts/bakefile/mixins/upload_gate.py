@@ -4,7 +4,7 @@ from dataclasses import replace
 from bakelib import ZervFlowGitHubActionsSpace
 from bakelib.spaces.github_actions import ZervFlowJob, ZervFlowJobs
 
-CI_UPLOAD_JOBS = ("deploy-test-pypi", "deploy-pypi", "deploy-crates")
+CI_UPLOAD_JOBS = ("deploy-test-pypi", "deploy-pypi", "deploy-crates", "deploy-npm")
 CI_CHECK_JOBS = ("build", "test", "lint")
 NEEDS = re.compile(r"^needs: \[(?P<jobs>[^\]]+)\]$", re.MULTILINE)
 
