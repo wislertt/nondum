@@ -295,7 +295,9 @@ An unknown key is an error, and so is a word that is both a marker and forbidden
 - SQL: no MySQL `#` comments, no `\'` in strings, no nested block comments.
 - In JavaScript, telling a regular expression from a division is a guess.
 - UTF-16 files are not read.
-- A marker behind a second comment sign, such as `// // TODO`, is not found.
+- A marker behind a second comment sign, such as `// // TODO` or `# x = 1  # TODO` in commented-out code, is not found.
+- A `TODO` in a Python docstring is not found: a docstring is a string, not a comment.
+- Go, Kotlin and other types that are not built in are skipped until a `[languages]` table names them.
 - In a folder, a file that matches `.gitignore` is skipped even when git tracks it.
 - A `nondum.toml` in a folder below the path you name is not used. Name that folder to use it.
 
