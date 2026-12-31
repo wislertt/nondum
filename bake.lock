@@ -9,13 +9,22 @@ hash = "sha256:9baab490172c973ae643dc17c6f8f3408a430209cded696e32b6781c61392b6f"
 template = "bakelib.spaces.github_settings:github-settings.yml"
 hash = "sha256:f55f17a71a7a7f2ced4f4fbc65c7427e4ef158d160eea07f336e76b158f5cda4"
 
+[managed-content.".github/workflows/build.yml"]
+template = "bakelib.spaces.github_actions:build.yml"
+hash = "sha256:5f7553b104c5d84b067ebd9aeea7c8b8729bc95ee1c15b34c86df5c5a0b2cd66"
+
 [managed-content.".github/workflows/cd.yml"]
 template = "bakelib.spaces.github_actions:cd.yml"
-hash = "sha256:8cbc9c0593458db995eb1cb8ef308d90732a7dd5edbbcd3c2ff55e0a4144926a"
+hash = "sha256:a905efdeb3a94396588a2a2583044b7c9b8d8fa5f047581744e279232936aa07"
 
 [managed-content.".github/workflows/ci.yml"]
 template = "bakelib.spaces.github_actions:ci.yml"
-hash = "sha256:405bb9b039225b79e37cf7e570a3c1125c9504f346ecede75dad50350e0b41b5"
+hash = "sha256:25c943b92fa46e4bea068b6ea46e74aa9a0f8207b79ec54ff4ea1fa428179c88"
+editable.deploy_without_env = "    deploy-crates-dry-run:\n        name: deploy-crates-dry-run\n        needs: [zerv-versioning, check-pre-release]\n        if: ${{ needs.check-pre-release.outputs.is_valid != 'true' }}\n        permissions:\n            contents: read\n        uses: $/.github/workflows/deploy-crates.yml\n        with:\n            version: ${{ fromJson(needs.zerv-versioning.outputs.versions).semver }}\n            dry_run: true\n"
+
+[managed-content.".github/workflows/deploy-crates.yml"]
+template = "bakelib.spaces.github_actions:deploy-crates.yml"
+hash = "sha256:26152553bfafcffa6cdbc682442f3d8f85ba98ff4acd59cb59e920030ac91a8a"
 
 [managed-content.".github/workflows/lint.yml"]
 template = "bakelib.spaces.github_actions:lint.yml"
@@ -43,7 +52,8 @@ hash = "sha256:704b7f4767a3e7b3a0f4d8357788ff49437e557d9a6fb250c47f15c39ad011d0"
 
 [managed-content.".releaserc.mjs"]
 template = "bakelib.spaces.github_actions:releaserc.mjs"
-hash = "sha256:9a4643861d23438d8a496bb800a588ff58a277cd3f39a8d4af34febf978f8607"
+hash = "sha256:198a742f06739d4e43f9c178f78ac51e75b9db133d880256075677a5eb2aa6a9"
+editable.repo = "    // semantic-release passes root options to every plugin; deploy-github-release publishes the draft\n    draftRelease: true,\n    // the default comment links to the draft's own address, which dies once the release is published\n    successComment:\n        \":tada: Included in version ${nextRelease.version}: [GitHub release](https://github.com/wislertt/nondum/releases/tag/${nextRelease.gitTag})\",\n"
 
 [managed-content.".tracker/active/.gitkeep"]
 template = "bakelib.factories:gitkeep"

@@ -9,6 +9,7 @@ classifiers = ["Private :: Do Not Upload"]
 dev = [
   "bakefile[lib]>=0.0.160",
   "deptry>=0.24.0",
+  "maturin[zig]>=1.11.5",
   "pre-commit>=4.5.1",
   "ruff>=0.17.6",
   "toml-sort>=0.24.3",
@@ -45,6 +46,12 @@ select = [
 [tool.uv]
 exclude-newer = "1 day"
 package = false
+
+[[tool.uv.index]]
+name = "test-pypi"
+url = "https://test.pypi.org/simple/"
+publish-url = "https://test.pypi.org/legacy/"
+explicit = true
 
 [tool.uv.workspace]
 members = ["python"]
