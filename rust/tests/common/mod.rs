@@ -45,6 +45,9 @@ impl Repo {
             .current_dir(self.root.join(folder))
             .env("HOME", &home)
             .env("XDG_CONFIG_HOME", &home)
+            // CI runners force colour, which would put escape codes in the output
+            .env_remove("CLICOLOR_FORCE")
+            .env("NO_COLOR", "1")
             .output()
             .expect("run nondum");
         Run {
