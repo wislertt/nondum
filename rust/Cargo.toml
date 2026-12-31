@@ -1,0 +1,24 @@
+[package]
+name = "nondum"
+version = "0.0.0" # Use git tag
+edition = "2024"
+description = "Check and list TODO-style comment markers, with owners and dates."
+license = "Apache-2.0"
+repository = "https://github.com/wislertt/nondum"
+keywords = ["cli", "comments", "lint", "todo"]
+categories = ["command-line-utilities", "development-tools"]
+rust-version = "1.92"
+readme = "../README.md"
+# allowlist: crates.io gets only these
+include = ["/Cargo.lock", "/Cargo.toml", "/LICENSE", "/README.md", "/src/**/*"]
+
+# assets are bare binaries at the versionless name the default pkg-url already probes
+[package.metadata.binstall]
+pkg-fmt = "bin"
+
+[[bin]]
+name = "nondum"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4.6.10", features = ["derive"] }

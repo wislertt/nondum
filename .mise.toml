@@ -1,0 +1,19 @@
+[settings]
+cargo.binstall = true
+idiomatic_version_file_enable_tools = ["rust"]
+minimum_release_age = "1d"
+pipx.uvx = true
+
+[tools]
+"aqua:cargo-bins/cargo-binstall" = "latest"
+arbitre = "latest"
+"cargo:cargo-audit" = "latest"
+"cargo:cargo-sort" = "latest"
+"cargo:cargo-tarpaulin" = "latest"
+"npm:actions-up" = "latest"
+"npm:oxfmt" = "latest"
+"pipx:bakefile" = "latest"
+"pipx:pre-commit" = "latest"
+"pipx:toml-sort" = "latest"
+shellcheck = "latest"
+uv = "latest"

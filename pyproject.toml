@@ -1,0 +1,50 @@
+[project]
+name = "nondum-dev"
+version = "0.0.0"
+description = "Not published: the environment for nondum's bakefile tooling and the uv workspace root."
+requires-python = ">=3.11"
+classifiers = ["Private :: Do Not Upload"]
+
+[dependency-groups]
+dev = [
+  "bakefile[lib]>=0.0.160",
+  "deptry>=0.24.0",
+  "pre-commit>=4.5.1",
+  "ruff>=0.17.6",
+  "toml-sort>=0.24.3",
+  "ty>=1.2.0"
+]
+
+[tool.deptry]
+known_first_party = ["scripts"]
+extend_exclude = ["bakefile.py", "python", "scripts/bakefile/mixins"]
+
+[tool.deptry.package_module_name_map]
+bakefile = ["bake", "bakelib"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = [
+  "ARG",
+  "B", # bugbear
+  "C4", # flake8-comprehensions
+  "E", # pycodestyle (error)
+  "F", # pyflakes
+  "I", # isort
+  "N",
+  "PGH", # pygrep-hooks
+  "PIE", # flake8-pie
+  "PYI", # flake8-pyi
+  "RUF",
+  "SIM", # flake8-simplify
+  "UP" # pyupgrade
+]
+
+[tool.uv]
+exclude-newer = "1 day"
+package = false
+
+[tool.uv.workspace]
+members = ["python"]
