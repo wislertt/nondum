@@ -2,6 +2,7 @@ use std::path::Path;
 
 use rstest::rstest;
 
+use super::languages::Dialect;
 use super::*;
 
 fn comments(file: &str, source: &str) -> Vec<Comment> {
@@ -23,27 +24,27 @@ fn todos(file: &str, source: &str) -> Vec<String> {
 }
 
 #[rstest]
-#[case("a.rs", Some("Rust"))]
-#[case("a.py", Some("Python"))]
-#[case("a.js", Some("JavaScript and TypeScript"))]
-#[case("src/a.TSX", Some("JavaScript and TypeScript"))]
-#[case("a.sh", Some("Shell"))]
-#[case("a.yml", Some("YAML"))]
-#[case("a.toml", Some("TOML"))]
-#[case("a.sql", Some("SQL"))]
-#[case("main.tf", Some("Terraform"))]
-#[case("Dockerfile", Some("Dockerfile"))]
-#[case("docker/Dockerfile.dev", Some("Dockerfile"))]
-#[case("app.dockerfile", Some("Dockerfile"))]
-#[case("Makefile", Some("Makefile"))]
-#[case("build.mk", Some("Makefile"))]
-#[case("a.html", Some("HTML"))]
-#[case("README.md", Some("Markdown"))]
+#[case("a.rs", Some(Dialect::Rust))]
+#[case("a.py", Some(Dialect::Python))]
+#[case("a.js", Some(Dialect::JavaScript))]
+#[case("src/a.TSX", Some(Dialect::JavaScript))]
+#[case("a.sh", Some(Dialect::Shell))]
+#[case("a.yml", Some(Dialect::Yaml))]
+#[case("a.toml", Some(Dialect::Toml))]
+#[case("a.sql", Some(Dialect::Sql))]
+#[case("main.tf", Some(Dialect::Terraform))]
+#[case("Dockerfile", Some(Dialect::Dockerfile))]
+#[case("docker/Dockerfile.dev", Some(Dialect::Dockerfile))]
+#[case("app.dockerfile", Some(Dialect::Dockerfile))]
+#[case("Makefile", Some(Dialect::Makefile))]
+#[case("build.mk", Some(Dialect::Makefile))]
+#[case("a.html", Some(Dialect::Html))]
+#[case("README.md", Some(Dialect::Markdown))]
 #[case("a.txt", None)]
 #[case("LICENSE", None)]
-fn language_by_file_name(#[case] file: &str, #[case] name: Option<&str>) {
+fn language_by_file_name(#[case] file: &str, #[case] dialect: Option<Dialect>) {
     let language = language_for(Path::new(file), &[]);
-    assert_eq!(language.map(Language::name), name);
+    assert_eq!(language.map(|language| language.dialect), dialect);
 }
 
 #[rstest]
@@ -86,6 +87,9 @@ fn python(#[case] source: &str, #[case] expected: &[&str]) {
 #[case::division_after_increment("x = a++ / 2; // TODO: a", &["1:TODO: a"])]
 #[case::jsx_apostrophe("<p>Don't {/* TODO: a */} can't</p>", &["1:TODO: a"])]
 #[case::jsx_closing_tags("<b></b><br /> {x} // TODO: a", &["1:TODO: a"])]
+#[case::string_after_keyword("return\"src/*\"; // TODO: a\nx = a?b:typeof'/*'; // TODO: b", &["1:TODO: a", "2:TODO: b"])]
+#[case::string_after_from("import a from\"./*\"; // TODO: a", &["1:TODO: a"])]
+#[case::template_dollar("x = `$${f('`')}`; // TODO: a", &["1:TODO: a"])]
 fn javascript(#[case] source: &str, #[case] expected: &[&str]) {
     assert_eq!(todos("a.ts", source), expected);
 }
@@ -100,6 +104,8 @@ fn javascript(#[case] source: &str, #[case] expected: &[&str]) {
 #[case::escaped("echo it\\'s \\# TODO: s\n# TODO: a", &["2:TODO: a"])]
 #[case::substitution("x=\"$(f \"# TODO: s\")\"\ny=\"$(\n  g # TODO: a\n)\"", &["3:TODO: a"])]
 #[case::unclosed_quote("echo it's\n# TODO: a", &["2:TODO: a"])]
+#[case::hash_in_expansion("a=${line%% #*} # TODO: a\nb=${a:-${b# #}} # TODO: b", &["1:TODO: a", "2:TODO: b"])]
+#[case::quote_in_expansion("a=${b%\"}\"} # TODO: a\necho \\${ # TODO: b", &["1:TODO: a", "2:TODO: b"])]
 fn shell(#[case] source: &str, #[case] expected: &[&str]) {
     assert_eq!(todos("a.sh", source), expected);
 }
@@ -111,6 +117,12 @@ fn shell(#[case] source: &str, #[case] expected: &[&str]) {
 #[case::apostrophe("msg: it's here # TODO: a\nb: don't # TODO: b", &["1:TODO: a", "2:TODO: b"])]
 #[case::no_space("url: http://x#TODO", &[])]
 #[case::block_scalar("run: |\n  # TODO: a\n  echo \"# TODO: s\"\n  echo it's # TODO: b\nx: '# TODO: s'", &["2:TODO: a", "4:TODO: b"])]
+#[case::doubled_quote("b: 'it''s # TODO: s' # TODO: a\nc: '' # TODO: b", &["1:TODO: a", "2:TODO: b"])]
+#[case::tagged_block_scalar("a: &a !Sub |\n  - 'it\n  # TODO: a\n  - 'is\nb: !Sub >-\n  - 'it\n  # TODO: b\n  - 'is", &["3:TODO: a", "7:TODO: b"])]
+#[case::tagged_item("- !Sub |
+  'it
+  # TODO: a
+  'is", &["3:TODO: a"])]
 fn yaml(#[case] source: &str, #[case] expected: &[&str]) {
     assert_eq!(todos("a.yaml", source), expected);
 }
@@ -127,6 +139,9 @@ fn toml(#[case] source: &str, #[case] expected: &[&str]) {
 #[case::line("-- TODO: a\nselect 1; -- TODO: b", &["1:TODO: a", "2:TODO: b"])]
 #[case::block("/* TODO: a */", &["1:TODO: a"])]
 #[case::string("select '-- TODO: s', 'it''s /* TODO: s */', \"-- TODO: s\";\nselect '\n-- TODO: s';", &[])]
+#[case::dollar_quote("$$ SELECT $q$ it's $q$ $$;\n-- TODO: a don't", &["2:TODO: a don't"])]
+#[case::dollar_body("$fn$\nx := 'it''s -- TODO: s'; -- TODO: a\n$fn$ -- TODO: b", &["2:TODO: a", "3:TODO: b"])]
+#[case::dollar_parameter("select $1, 'a$', '$ -- TODO: s'; -- TODO: a", &["1:TODO: a"])]
 fn sql(#[case] source: &str, #[case] expected: &[&str]) {
     assert_eq!(todos("a.sql", source), expected);
 }
@@ -136,6 +151,7 @@ fn sql(#[case] source: &str, #[case] expected: &[&str]) {
 #[case::block("/* TODO: a */", &["1:TODO: a"])]
 #[case::string("a = \"# TODO: s\"\nb = \"${f(var.c, \"// TODO: s\")}\"", &[])]
 #[case::heredoc("a = <<-EOT\n  # TODO: s\n  EOT\n# TODO: a", &["4:TODO: a"])]
+#[case::escaped_template("a = \"$${\" # TODO: a\nb = \"$${x # TODO: s\"", &["1:TODO: a"])]
 fn terraform(#[case] source: &str, #[case] expected: &[&str]) {
     assert_eq!(todos("a.tf", source), expected);
 }
@@ -160,6 +176,8 @@ fn makefile(#[case] source: &str, #[case] expected: &[&str]) {
 #[case::text("<p>TODO: text, it's // here</p>", &[])]
 #[case::string("<a title=\"<!-- TODO: s -->\" alt='<!-- TODO: s -->'>x</a>", &[])]
 #[case::apostrophe("<p>it's <!-- TODO: a --> isn't</p>", &["1:TODO: a"])]
+#[case::script("<script>\nlet s = \"<!-- TODO: s -->\";\n</script><!-- TODO: a -->", &["3:TODO: a"])]
+#[case::script_unclosed("<script src=x>\n<!-- TODO: a -->", &["2:TODO: a"])]
 fn html(#[case] source: &str, #[case] expected: &[&str]) {
     assert_eq!(todos("a.html", source), expected);
 }
@@ -179,6 +197,17 @@ fn html(#[case] source: &str, #[case] expected: &[&str]) {
 #[case::backticks_in_two_items("- a ` b\n- <!-- TODO: a --> ` c", &["2:TODO: a"])]
 #[case::escaped_backtick("\\` <!-- TODO: a --> `", &["1:TODO: a"])]
 #[case::lone_opener("write <!-- to open\n\n```\n<!-- TODO: s -->\n```", &[])]
+#[case::block_in_quote("> <!--\n> TODO: a\n> -->\n> > <!--\n> > > TODO: b -->", &["2:TODO: a", "5:> TODO: b"])]
+#[case::fence_ends_with_item("- ```\n  <!-- TODO: s -->\n\n  <!-- TODO: s -->\n\n<!-- TODO: a -->", &["6:TODO: a"])]
+#[case::fence_ends_with_inner_item("1. a\n   - b\n\n     ```\n     <!-- TODO: s -->\n   <!-- TODO: a -->", &["6:TODO: a"])]
+#[case::fence_ends_with_quoted_item("> - ```\n>   <!-- TODO: s -->\n>\n> <!-- TODO: a -->", &["4:TODO: a"])]
+#[case::fence_in_tabbed_item("-\ta\n\n\t```\n\t<!-- TODO: s -->\n\t```\n<!-- TODO: a -->", &["6:TODO: a"])]
+#[case::fence_not_in_item("- a\n\nb\n\n  ```\n<!-- TODO: s -->\n  ```", &[])]
+#[case::deep_line_closes_no_fence("```\n    ```\n<!-- TODO: s -->\n```\n<!-- TODO: a -->", &["5:TODO: a"])]
+#[case::quoted_line_closes_no_fence("```\n> ```\n<!-- TODO: s -->\n```\n<!-- TODO: a -->", &["5:TODO: a"])]
+#[case::fence_in_indented_example("    ```\n    <!-- TODO: s -->\n    ```\n<!-- TODO: a -->", &["4:TODO: a"])]
+#[case::backtick_in_heading("# a ` b\ntext <!-- TODO: a --> `", &["2:TODO: a"])]
+#[case::hashtag_is_no_heading("#a ` b\ntext <!-- TODO: s --> `", &[])]
 fn markdown(#[case] source: &str, #[case] expected: &[&str]) {
     assert_eq!(todos("a.md", source), expected);
 }
@@ -243,7 +272,8 @@ fn text_that_is_not_utf8_is_still_read() {
 fn odd_input_does_not_crash(#[case] file: &str) {
     let pieces = [
         "", "\"", "'", "`", "/", "/*", "*/", "<!--", "-->", "#", "--", "<<", "<<E", "${", "$(",
-        "r#", "\\", "<a ", "```", ">", "|", "\r", "\n", "é", "=", ": ",
+        "r#", "\\", "<a ", "<script>", "</", "```", "$$", "$q$", "- ", "\t", ">", "|", "\r", "\n",
+        "é", "=", ": ",
     ];
     for a in pieces {
         for b in pieces {
@@ -262,19 +292,43 @@ fn an_extra_language_comes_before_the_built_in_ones() {
     let owned = |marks: &[&str]| marks.iter().map(|m| m.to_string()).collect::<Vec<_>>();
     let pair = |open: &str, close: &str| (open.to_string(), close.to_string());
     let nix = Language::new(
-        "nix".to_string(),
         owned(&["nix", "md"]),
-        owned(&["#", ""]),
-        vec![pair("/*", "*/"), pair("", "")],
-        owned(&["\"", ""]),
-    );
+        owned(&["#"]),
+        vec![pair("/*", "*/")],
+        owned(&["\""]),
+    )
+    .unwrap();
     let extra = [nix];
     let language = language_for(Path::new("a.nix"), &extra).unwrap();
     let found = scan(language, b"a = \"# s\"; # a\n/* b */");
     let lines: Vec<_> = found.iter().flat_map(|c| &c.lines).collect();
     assert_eq!(lines, ["a", "b"]);
     assert_eq!(
-        language_for(Path::new("a.md"), &extra).unwrap().name(),
-        "nix"
+        language_for(Path::new("a.md"), &extra).unwrap().dialect,
+        Dialect::Plain
     );
+}
+
+#[rstest]
+#[case::no_extension(&[], &["#"], &[], &[], "no extension")]
+#[case::empty_extension(&[""], &["#"], &[], &[], "not an extension")]
+#[case::extension_with_a_dot(&["nix", ".nix"], &["#"], &[], &[], "`.nix` is not an extension")]
+#[case::no_comment_mark(&["nix"], &[], &[], &["\""], "comment mark")]
+#[case::empty_line_mark(&["nix"], &["#", ""], &[], &[], "a mark is empty")]
+#[case::empty_block_mark(&["nix"], &[], &[("/*", "")], &[], "a mark is empty")]
+#[case::empty_string_mark(&["nix"], &["#"], &[], &[""], "a mark is empty")]
+fn a_language_that_can_never_match_is_refused(
+    #[case] extensions: &[&str],
+    #[case] line: &[&str],
+    #[case] block: &[(&str, &str)],
+    #[case] strings: &[&str],
+    #[case] says: &str,
+) {
+    let owned = |marks: &[&str]| marks.iter().map(|m| m.to_string()).collect::<Vec<_>>();
+    let block = block
+        .iter()
+        .map(|(open, close)| (open.to_string(), close.to_string()))
+        .collect();
+    let error = Language::new(owned(extensions), owned(line), block, owned(strings)).unwrap_err();
+    assert!(error.contains(says), "{error}");
 }

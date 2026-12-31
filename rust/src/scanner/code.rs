@@ -4,12 +4,30 @@ use super::languages::{Dialect, Language, Quote};
 // Deeper code inside strings is read as string text, so odd input cannot overflow the stack.
 const MAX_DEPTH: usize = 32;
 
+const VALUE_KEYWORDS: [&str; 14] = [
+    "return",
+    "typeof",
+    "case",
+    "do",
+    "else",
+    "in",
+    "of",
+    "new",
+    "delete",
+    "void",
+    "throw",
+    "instanceof",
+    "yield",
+    "await",
+];
+
 pub(super) fn scan(language: &Language, cursor: &mut Cursor) {
     Code {
         language,
         cursor,
         heredocs: Vec::new(),
         block_scalar: None,
+        dollar_ends: Vec::new(),
     }
     .run(None, 0);
 }
@@ -21,6 +39,7 @@ struct Code<'c, 'a> {
     heredocs: Vec<(String, bool)>,
     /// The line that opened the YAML block scalar we are in, and its indent.
     block_scalar: Option<(usize, usize)>,
+    dollar_ends: Vec<usize>,
 }
 
 impl Code<'_, '_> {
@@ -107,6 +126,7 @@ impl Code<'_, '_> {
         if !self.may_open_string(c, &mut quote) {
             return false;
         }
+        let rest = &rest[..self.dollar_end() - self.cursor.pos];
         // An unclosed quote is an ordinary character, such as an apostrophe.
         let Some(length) = string_length(rest, &quote) else {
             return false;
@@ -121,10 +141,17 @@ impl Code<'_, '_> {
     fn may_open_string(&self, c: char, quote: &mut Quote) -> bool {
         let after_word = self.cursor.previous().is_some_and(char::is_alphanumeric);
         match self.dialect() {
-            Dialect::JavaScript => c == '`' || !after_word,
+            Dialect::JavaScript => {
+                let word = self.last_word();
+                c == '`'
+                    || !after_word
+                    || VALUE_KEYWORDS.contains(&word)
+                    || ["import", "from", "default"].contains(&word)
+            }
             Dialect::Dockerfile | Dialect::Makefile => !after_word,
             Dialect::Yaml if self.block_scalar.is_some() => {
                 quote.multiline = false;
+                quote.doubled = false;
                 !after_word
             }
             Dialect::Yaml => {
@@ -146,6 +173,8 @@ impl Code<'_, '_> {
             if c == '\\' && quote.escape {
                 self.cursor.step();
                 self.cursor.step();
+            } else if self.dialect() == Dialect::Terraform && rest.starts_with("$${") {
+                self.cursor.advance(self.cursor.pos + 3);
             } else if rest.starts_with(opener) {
                 self.cursor.take_code(self.cursor.pos + opener.len());
                 self.run(Some((open, close)), depth + 1);
@@ -173,10 +202,13 @@ impl Code<'_, '_> {
                     mark: "'".to_string(),
                     escape: true,
                     multiline: true,
+                    doubled: false,
                     code: None,
                 },
             )
             .map(|length| length + 1),
+            Dialect::Shell if rest.starts_with("${") => expansion_length(rest),
+            Dialect::Sql if c == '$' => self.dollar_quote(),
             Dialect::Shell | Dialect::Terraform if rest.starts_with("<<") => self.heredoc_start(),
             Dialect::Html if c == '<' => return self.tag(),
             _ => None,
@@ -212,27 +244,37 @@ impl Code<'_, '_> {
         if "(,=:[!&|?{};+-*%^~>}".contains(last) {
             return true;
         }
-        let word = before
+        VALUE_KEYWORDS.contains(&self.last_word())
+    }
+
+    fn last_word(&self) -> &str {
+        self.cursor.source[..self.cursor.code_end]
             .rsplit(|c: char| !(c.is_alphanumeric() || c == '_' || c == '$' || c == '.'))
             .next()
-            .unwrap_or_default();
-        [
-            "return",
-            "typeof",
-            "case",
-            "do",
-            "else",
-            "in",
-            "of",
-            "new",
-            "delete",
-            "void",
-            "throw",
-            "instanceof",
-            "yield",
-            "await",
-        ]
-        .contains(&word)
+            .unwrap_or_default()
+    }
+
+    fn dollar_quote(&mut self) -> Option<usize> {
+        let pos = self.cursor.pos;
+        let rest = self.cursor.rest();
+        let length = dollar_tag_length(rest)?;
+        if self.dollar_ends.contains(&pos) {
+            self.dollar_ends.retain(|&end| end > pos);
+            return Some(length);
+        }
+        if self.after_identifier() {
+            return None;
+        }
+        let inside = rest[length..].find(&rest[..length])?;
+        self.dollar_ends.push(pos + length + inside);
+        Some(length)
+    }
+
+    fn dollar_end(&mut self) -> usize {
+        let pos = self.cursor.pos;
+        self.dollar_ends.retain(|&end| end >= pos);
+        let nearest = self.dollar_ends.iter().min();
+        nearest.copied().unwrap_or(self.cursor.source.len())
     }
 
     fn heredoc_start(&mut self) -> Option<usize> {
@@ -272,9 +314,7 @@ impl Code<'_, '_> {
     fn skip_heredocs(&mut self) {
         for (word, indented) in std::mem::take(&mut self.heredocs) {
             while !self.cursor.rest().is_empty() {
-                let rest = self.cursor.rest();
-                let line = rest.split('\n').next().unwrap_or(rest);
-                let next = (self.cursor.pos + line.len() + 1).min(self.cursor.source.len());
+                let (line, next) = self.cursor.line_and_next();
                 let done = ends_heredoc(line, &word, indented);
                 self.cursor.advance(next);
                 if done {
@@ -290,6 +330,13 @@ impl Code<'_, '_> {
         if !name.starts_with(|c: char| c.is_ascii_alphabetic()) {
             return false;
         }
+        let raw_text = ["script", "style"].into_iter().find(|raw| {
+            let end = |c: char| c.is_whitespace() || c == '>';
+            self.cursor.rest()[1..]
+                .split(end)
+                .next()
+                .is_some_and(|name| name.eq_ignore_ascii_case(raw))
+        });
         self.cursor.take_char_as_code();
         let mut after_equals = false;
         while let Some(c) = self.cursor.peek() {
@@ -297,6 +344,11 @@ impl Code<'_, '_> {
                 '<' => break,
                 '>' => {
                     self.cursor.take_char_as_code();
+                    if let Some(length) =
+                        raw_text.and_then(|name| raw_text_length(self.cursor.rest(), name))
+                    {
+                        self.cursor.take_code(self.cursor.pos + length);
+                    }
                     break;
                 }
                 '"' | '\'' if after_equals => {
@@ -320,8 +372,7 @@ impl Code<'_, '_> {
         if self.dialect() != Dialect::Yaml {
             return;
         }
-        let rest = self.cursor.rest();
-        let line = rest.split('\n').next().unwrap_or(rest);
+        let line = self.cursor.line_and_next().0;
         let text = line.trim_start();
         if text.is_empty() {
             return;
@@ -349,13 +400,18 @@ fn block_scalar_column(line: &str) -> Option<usize> {
     {
         return None;
     }
-    let head = head.trim_end();
+    let mut head = head.trim_end();
+    while let Some((before, token)) = head.rsplit_once(' ')
+        && token.starts_with(['!', '&'])
+    {
+        head = before.trim_end();
+    }
     if !(head.is_empty() || head.ends_with([':', '-'])) {
         return None;
     }
     let indent = line.len() - line.trim_start().len();
     let key = line.trim_start_matches([' ', '-']);
-    Some(if key.starts_with(['|', '>']) {
+    Some(if head.trim_matches([' ', '-']).is_empty() {
         indent
     } else {
         line.len() - key.len()
@@ -407,7 +463,12 @@ fn string_length(rest: &str, quote: &Quote) -> Option<usize> {
         if quote.escape && c == '\\' {
             chars.next();
         } else if rest[at..].starts_with(quote.mark.as_str()) {
-            return Some(at + quote.mark.len());
+            let after = at + quote.mark.len();
+            if quote.doubled && rest[after..].starts_with(quote.mark.as_str()) {
+                chars.next();
+                continue;
+            }
+            return Some(after);
         } else if c == '\n' && !quote.multiline {
             return None;
         }
@@ -468,4 +529,37 @@ fn regex_length(rest: &str) -> Option<usize> {
         }
     }
     None
+}
+
+fn dollar_tag_length(rest: &str) -> Option<usize> {
+    let inside = &rest[1..];
+    let after = inside.trim_start_matches(|c: char| c.is_alphanumeric() || c == '_');
+    let closed = after.starts_with('$') && !inside.starts_with(|c: char| c.is_ascii_digit());
+    closed.then(|| rest.len() - after.len() + 1)
+}
+
+fn expansion_length(rest: &str) -> Option<usize> {
+    let mut chars = rest.char_indices();
+    let mut depth = 0;
+    while let Some((at, c)) = chars.next() {
+        match c {
+            '\\' => {
+                chars.next();
+            }
+            // A quote may hold a `}`, so the characters are then read one by one.
+            '\n' | '"' | '\'' | '`' => return None,
+            '$' if rest[at..].starts_with("${") => depth += 1,
+            '}' if depth == 1 => return Some(at + 1),
+            '}' => depth -= 1,
+            _ => {}
+        }
+    }
+    None
+}
+
+fn raw_text_length(rest: &str, name: &str) -> Option<usize> {
+    rest.match_indices("</").map(|(at, _)| at).find(|at| {
+        rest.get(at + 2..at + 2 + name.len())
+            .is_some_and(|end| end.eq_ignore_ascii_case(name))
+    })
 }

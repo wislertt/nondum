@@ -174,14 +174,14 @@ impl Config {
             .into_iter()
             .map(|(name, language)| {
                 Language::new(
-                    name,
                     language.extensions,
                     language.line,
                     language.block,
                     language.strings,
                 )
+                .map_err(|error| format!("[languages.{name}] {error}"))
             })
-            .collect();
+            .collect::<Result<_, _>>()?;
         let mut exclude = GitignoreBuilder::new(root);
         for pattern in &written.exclude {
             exclude

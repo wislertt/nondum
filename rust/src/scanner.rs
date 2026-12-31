@@ -4,7 +4,6 @@ mod markdown;
 
 pub use languages::{Language, language_for, language_for_script};
 
-/// One comment with its place; `lines[i]` is on line `line + i`, without comment marks.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Comment {
     pub line: usize,
@@ -56,6 +55,12 @@ impl<'a> Cursor<'a> {
 
     fn rest(&self) -> &'a str {
         &self.source[self.pos..]
+    }
+
+    fn line_and_next(&self) -> (&'a str, usize) {
+        let rest = self.rest();
+        let line = rest.split('\n').next().unwrap_or(rest);
+        (line, (self.pos + line.len() + 1).min(self.source.len()))
     }
 
     fn peek(&self) -> Option<char> {

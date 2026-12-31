@@ -294,6 +294,11 @@ An unknown key is an error, and so is a word that is both a marker and forbidden
 - Lines of a shell or Terraform heredoc are skipped.
 - SQL: no MySQL `#` comments, no `\'` in strings, no nested block comments.
 - In JavaScript, telling a regular expression from a division is a guess.
+- A backtick in JSX text hides the comments up to the next backtick.
+- In Python 3.12, a `#` in a string with the same quotes as the f-string around it, such as `f"{d["#"]}"`, hides a comment after it on that line.
+- In shell, a `case` inside `"$(...)"` can hide a comment, or make text in quotes count as one.
+- In a YAML `|` or `>` block, a `# TODO` in a quoted string over several lines counts as a comment.
+- In Markdown front matter, `<!-- TODO -->` counts as a comment.
 - UTF-16 files are not read.
 - A marker behind a second comment sign, such as `// // TODO` or `# x = 1  # TODO` in commented-out code, is not found.
 - A `TODO` in a Python docstring is not found: a docstring is a string, not a comment.
