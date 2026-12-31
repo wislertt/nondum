@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Answers `gh api` for the issues of one repository, kept in $FAKE_ISSUES.
+set -euo pipefail
+
+refuse() {
+    echo "fake gh: $1" >&2
+    exit 1
+}
+
+[ -z "${FAKE_GH_DOWN:-}" ] || refuse "HTTP 503"
+[ "$1" = api ] || refuse "unknown command: $*"
+shift
+
+method=GET input='' path='' paginate=false
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --method) method=$2 && shift 2 ;;
+        --input) input=$2 && shift 2 ;;
+        --paginate) paginate=true && shift ;;
+        -*) refuse "unknown flag: $1" ;;
+        *) path=$1 && shift ;;
+    esac
+done
+
+save() {
+    jq "$@" "$FAKE_ISSUES" > "$FAKE_ISSUES.new"
+    mv "$FAKE_ISSUES.new" "$FAKE_ISSUES"
+}
+
+issues=repos/ana-example/app/issues
+case "$method $path" in
+    "GET $issues?state=open&per_page=100")
+        [ "$paginate" = true ] || refuse "only the first page was asked for"
+        if [ -n "${FAKE_LIST_CUT:-}" ]; then
+            jq -c '[.[0]]' "$FAKE_ISSUES"
+            refuse "HTTP 502 on the second page"
+        fi
+        # One array per page, one issue per page.
+        jq -c '.[] | select(.state == "open") | [.]' "$FAKE_ISSUES"
+        ;;
+    "POST $issues")
+        save --slurpfile new "$input" '. + [{
+            number: ((map(.number) | max // 0) + 1),
+            state: "open",
+            user: {login: "github-actions[bot]"}
+        } + $new[0]]'
+        jq '.[-1]' "$FAKE_ISSUES"
+        ;;
+    "PATCH $issues/"*)
+        save --argjson number "${path##*/}" --slurpfile new "$input" \
+            'map(if .number == $number then . + $new[0] else . end)'
+        echo '{}'
+        ;;
+    *) refuse "unknown request: $method $path" ;;
+esac

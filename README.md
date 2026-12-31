@@ -201,6 +201,46 @@ $ nondum check --today 2027-03-01 --format github
 
 Titles are written as code, so a mention, HTML or a link in a comment stays plain text. Only an owner listed in `[owners]` is mentioned, and only for an overdue marker. A long list is cut to fit in one issue.
 
+## Remind with a GitHub issue
+
+A date passes without a commit, so nobody runs `check` on that day. The reusable workflow `shared-remind.yml` keeps one issue in your repository with the text of `nondum check --format github`. It opens the issue, updates it, and closes it when there is nothing left to remind of.
+
+Call it from a workflow of your own, with a [released version](https://github.com/wislertt/nondum/releases) in place of both `X.Y.Z`:
+
+```yaml
+name: remind
+
+on:
+    push:
+        branches: [main]
+    schedule:
+        - cron: "0 6 * * 1"
+
+permissions:
+    contents: read
+
+jobs:
+    remind:
+        permissions:
+            contents: read
+            issues: write
+        uses: wislertt/nondum/.github/workflows/shared-remind.yml@vX.Y.Z
+        with:
+            version: "X.Y.Z"
+            strict: false
+```
+
+- `version` is the nondum release to install from PyPI.
+- `strict` is `false` by default: an overdue marker leaves the job green. With `true` the job fails on an overdue marker, after it has updated the issue. If you set it, also run `nondum check` on pull requests.
+- In both, the job fails when it could not do its work, such as with a broken `nondum.toml`. The issue then stays as it was.
+- The workflow only touches an open issue that `github-actions[bot]` wrote and whose text starts with `<!-- nondum shared-remind -->`. Keep that line. An edit below it is lost on the next run.
+- If it finds two such issues, it keeps the oldest and closes the others as not planned.
+- If you close the issue while a marker still has a passed date, the next run opens a new one.
+- "Today" is the date in UTC.
+- In a public repository, GitHub disables scheduled workflows after 60 days without activity in the repository.
+- Call it once per repository, and only for your default branch: every call writes to the same issue.
+- It does not run on GitHub Enterprise Server.
+
 ## Config
 
 `nondum.toml` is optional. Without it, `TODO`, `FIXME`, `HACK` and `XXX` are markers, and nothing is required or forbidden. It is looked for from each path you name upwards, to the first one found or the root of the git repository.
