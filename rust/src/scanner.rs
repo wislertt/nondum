@@ -2,7 +2,7 @@ mod code;
 mod languages;
 mod markdown;
 
-pub use languages::{Language, language_for};
+pub use languages::{Language, language_for, language_for_script};
 
 /// One comment with its place; `lines[i]` is on line `line + i`, without comment marks.
 #[derive(Debug, Clone, PartialEq, Eq)]

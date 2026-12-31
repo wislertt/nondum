@@ -1,0 +1,170 @@
+mod common;
+
+use common::{Repo, TODAY};
+use rstest::rstest;
+
+#[test]
+fn without_a_config_four_words_are_markers_and_nothing_is_demanded() {
+    let repo = Repo::new("config-none");
+    repo.file(
+        "a.rs",
+        "// TODO: a\n\n// FIXME: b\n\n// HACK: c\n\n// XXX: d\n\n// WAITING: e\n",
+    );
+
+    let run = repo.run(&["list"]);
+
+    for word in ["TODO", "FIXME", "HACK", "XXX"] {
+        assert!(run.stdout.contains(word), "{}", run.stdout);
+    }
+    assert!(!run.stdout.contains("WAITING"), "{}", run.stdout);
+    assert_eq!(repo.run(&["lint"]).code, 0);
+}
+
+#[test]
+fn forbidden_words_and_required_fields_are_errors() {
+    let repo = Repo::new("config-rules");
+    repo.file(
+        "nondum.toml",
+        r#"forbidden = ["FIXME"]
+[markers.TODO]
+[markers.WAITING]
+[require]
+TODO = ["owner", "due"]
+WAITING = ["defer", "link"]
+"#,
+    )
+    .file(
+        "a.rs",
+        "// FIXME broken\n\n// WAITING: on them\n\n// WAITING(2027-01-01): on them\n// https://example.com/1\n\n// TODO: x\n",
+    );
+
+    let run = repo.run(&["lint"]);
+
+    assert_eq!(run.code, 1, "{}", run.stderr);
+    assert_eq!(
+        run.stdout,
+        "a.rs:1: error: FIXME: forbidden word\n\
+         a.rs:3: error: WAITING: a defer date is required\n\
+         a.rs:3: error: WAITING: a link is required\n\
+         a.rs:8: error: TODO: an owner is required\n\
+         a.rs:8: error: TODO: a due date is required\n\
+         \n\
+         5 errors, 0 warnings, 0 info. Files checked: 2.\n"
+    );
+}
+
+#[test]
+fn a_forbidden_default_word_needs_no_markers_table() {
+    let repo = Repo::new("config-forbid-default");
+    repo.file("nondum.toml", "forbidden = [\"XXX\"]\n")
+        .file("a.rs", "// XXX: no\n");
+
+    let run = repo.run(&["lint"]);
+
+    assert_eq!(run.code, 1, "{}{}", run.stdout, run.stderr);
+    assert!(run.stdout.contains("XXX: forbidden word"), "{}", run.stdout);
+}
+
+#[test]
+fn a_marker_sets_its_own_due_date() {
+    let repo = Repo::new("config-due");
+    repo.file(
+        "nondum.toml",
+        "due_days = 3\n[markers.TODO]\n[markers.SOMEDAY]\ndue = false\n[markers.WAITING]\ndue_days = 90\n",
+    )
+    .file(
+        "a.rs",
+        "// TODO(2027-01-01): a\n\n// SOMEDAY(2027-01-01): b\n\n// WAITING(2027-01-01): c\n\n// FIXME: not a marker here\n",
+    );
+
+    let run = repo.run(&["check", "--today", TODAY, "--format", "json"]);
+    let json: serde_json::Value = serde_json::from_str(&run.stdout).unwrap();
+    let due: Vec<_> = json["markers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|marker| marker["due"].clone())
+        .collect();
+
+    assert_eq!(
+        due,
+        [
+            serde_json::json!("2027-01-04"),
+            serde_json::Value::Null,
+            serde_json::json!("2027-04-01")
+        ]
+    );
+}
+
+#[test]
+fn a_level_comes_from_the_file_and_a_flag_wins() {
+    let repo = Repo::new("config-levels");
+    repo.file(
+        "nondum.toml",
+        "[levels]\noverdue = \"warn\"\nform = \"info\"\n",
+    )
+    .file("a.rs", "// TODO(2020-01-01): old\n// TODO no colon\n");
+
+    assert_eq!(repo.run(&["check", "--today", TODAY]).code, 0);
+    let strict = repo.run(&["check", "--today", TODAY, "--overdue", "error"]);
+    assert_eq!(strict.code, 1, "{}", strict.stdout);
+    assert_eq!(repo.run(&["lint", "--form", "error"]).code, 1);
+}
+
+#[test]
+fn the_file_is_found_upwards_from_each_path_to_the_git_root() {
+    let repo = Repo::new("config-upwards");
+    repo.file("nondum.toml", "forbidden = [\"XXX\"]\n")
+        .file("deep/er/a.rs", "// XXX: no\n")
+        .file("other/.git/HEAD", "")
+        .file("other/b.rs", "// XXX: fine there\n");
+
+    assert_eq!(repo.run(&["lint", "deep/er/a.rs"]).code, 1);
+    assert_eq!(repo.run_in("deep/er", &["lint"]).code, 1);
+    assert_eq!(repo.run(&["lint", "other"]).code, 0);
+}
+
+#[test]
+fn a_language_of_your_own_is_read() {
+    let repo = Repo::new("config-language");
+    repo.file(
+        "nondum.toml",
+        "[languages.lisp]\nextensions = [\"lisp\"]\nline = [\";\"]\nblock = [[\"#|\", \"|#\"]]\nstrings = ['\"']\n",
+    )
+    .file("a.lisp", "; TODO: one\n\"; TODO: no\"\n#| TODO: two |#\n");
+
+    let run = repo.run(&["list"]);
+
+    assert!(run.stdout.contains("a.lisp:1:"), "{}", run.stdout);
+    assert!(run.stdout.contains("a.lisp:3:"), "{}", run.stdout);
+    assert!(run.stdout.contains("2 markers."), "{}", run.stdout);
+}
+
+#[rstest]
+#[case("unknown_top = 1", "unknown_top")]
+#[case("[levels]\nlate = \"warn\"", "late")]
+#[case("[levels]\noverdue = \"loud\"", "loud")]
+#[case("[markers.TODO]\nsoon = true", "soon")]
+#[case("[owners]\nana = { github = \"ana\", slack = \"ana\" }", "slack")]
+#[case("[owners]\nana = { github = \"a b\" }", "not a GitHub login")]
+#[case("[languages.x]\nextensions = [\"x\"]\ncomment = [\"#\"]", "comment")]
+#[case(
+    "forbidden = [\"TODO\"]\n[markers.TODO]",
+    "both a marker and forbidden"
+)]
+#[case("[markers.todo]", "not a marker word")]
+#[case("[require]\nWAITING = [\"link\"]", "not a marker")]
+#[case("[require]\nTODO = [\"title\"]", "title")]
+#[case("forbidden = ", "nondum.toml")]
+fn a_wrong_config_cannot_run(#[case] config: &str, #[case] says: &str) {
+    let name: String = says.chars().filter(char::is_ascii_alphanumeric).collect();
+    let repo = Repo::new(&format!("config-wrong-{name}-{}", config.len()));
+    repo.file("nondum.toml", config);
+
+    for command in ["lint", "check", "list"] {
+        let run = repo.run(&[command]);
+
+        assert_eq!(run.code, 2, "{command}: {}", run.stdout);
+        assert!(run.stderr.contains(says), "{}", run.stderr);
+    }
+}

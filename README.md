@@ -1,12 +1,263 @@
 # nondum
 
-Latin for "not yet". A small command-line tool that checks and lists the `TODO` comments of any repository, and brings one back on the day it matters.
+Latin for "not yet". A small command-line tool that checks and lists the `TODO` comments of any repository, and brings one back on the day it matters. It only reads files.
 
 ```text
-TODO(owner, 2027-01-15, due=2027-01-31): title
+TODO(ana, 2027-01-15, due=2027-01-31): drop the old flag
+Nobody reads it now.
 ```
 
-The first version is being built on the `develop` branch. Nothing is ready to install yet.
+## Install
+
+From version 0.1, one of these:
+
+```sh
+uvx nondum --help                    # run it from PyPI without installing
+uv tool install nondum               # PyPI
+cargo install nondum                 # crates.io, builds from source
+mise use github:wislertt/nondum      # the binary of a GitHub release
+```
+
+## Write a marker
+
+A marker is a marker word in capitals that is the first word of a comment:
+
+```text
+MARKER(owner, defer, due=date): title
+body line
+```
+
+- Owner, defer date and due date are optional. With none, leave out the parentheses. The title is required.
+- The **defer date** is the day to look at the marker again. The **due date** is the last day before it counts as overdue, 14 days after the defer date unless you write it.
+- Owner and defer date go by position, in that order, or as `owner=` and `defer=` after the positions. The due date is always `due=`.
+- Dates are `YYYY-MM-DD`. An owner starts with a letter and holds letters, digits, `_` and `-`.
+- With only `due=`, the warning starts 14 days before it.
+- The body is the comment lines directly below at the same indent, up to code, an empty line, an empty comment line or another marker. A comment after code has no body.
+
+`todo: x` and "see the TODO list" are ordinary text. `TODO fix this`, without the colon, is a wrong form.
+
+## Commands
+
+Each command takes files and folders, and reads the current folder when you name none. `--today 2027-03-01` sets another day than the computer's. The examples below run on this folder, which also has a `LICENSE`:
+
+`src/app.rs`:
+
+```rust
+// TODO(ana, 2027-01-01): drop the old flag
+// Nobody reads it now.
+
+// WAITING(2027-02-25): the upstream fix
+// https://example.com/issues/7
+
+// SOMEDAY: a faster parser
+```
+
+`src/setup.py`:
+
+```python
+# TODO remove this
+# TODO(2027-04-01): bump the version
+```
+
+`nondum.toml`:
+
+```toml
+exclude = ["vendor/"]
+
+[owners]
+ana = { github = "ana-example" }
+
+[require]
+WAITING = ["defer", "link"]
+
+[markers.TODO]
+[markers.WAITING]
+[markers.SOMEDAY]
+due = false
+```
+
+### lint: the form
+
+```console
+$ nondum lint
+src/setup.py:1: error: TODO: no `:` before the title
+
+1 error, 0 warnings, 0 info. Files checked: 3. Skipped, unknown type: 1.
+```
+
+### check: the dates and the form
+
+```console
+$ nondum check --today 2027-03-01
+src/app.rs:1: error: TODO: overdue, due 2027-01-15: drop the old flag
+src/app.rs:4: warn: WAITING: passed on 2027-02-25: the upstream fix
+src/app.rs:7: info: SOMEDAY: no date: a faster parser
+src/setup.py:1: error: TODO: no `:` before the title
+src/setup.py:1: info: TODO: no date: remove this
+
+2 errors, 1 warning, 2 info. Files checked: 3. Skipped, unknown type: 1.
+```
+
+A flag sets the level of one finding to `info`, `warn` or `error`:
+
+| Flag        | What it finds         | Default |
+| ----------- | --------------------- | ------- |
+| `--no-date` | a marker with no date | `info`  |
+| `--passed`  | a passed defer date   | `warn`  |
+| `--overdue` | a passed due date     | `error` |
+| `--form`    | a wrong form          | `error` |
+
+`lint` takes `--form` only. It also covers forbidden words and required fields.
+
+The defer date has passed from that day on, the due date only from the day after.
+
+### list: every marker
+
+Passed dates come first, then the rest by date, then the markers with no date.
+
+```console
+$ nondum list --today 2027-03-01
+Passed:
+  src/app.rs:1: TODO(ana, 2027-01-01, due=2027-01-15): drop the old flag [overdue]
+  src/app.rs:4: WAITING(2027-02-25, due=2027-03-11): the upstream fix
+
+Later:
+  src/setup.py:2: TODO(2027-04-01, due=2027-04-15): bump the version
+
+No date:
+  src/app.rs:7: SOMEDAY: a faster parser
+  src/setup.py:1: TODO: remove this
+    error: TODO: no `:` before the title
+
+5 markers. Files checked: 3. Skipped, unknown type: 1.
+```
+
+`--due` keeps the markers whose date has passed. `--marker TODO` and `--owner ana` keep one word or one owner, and each may be given more than once.
+
+### Exit codes
+
+| Code | `lint` and `check`    | `list`           |
+| ---- | --------------------- | ---------------- |
+| 0    | clean, or only warned | listed           |
+| 1    | at least one error    | not used         |
+| 2    | it could not run      | it could not run |
+
+It could not run when, for example, a path is missing, a file cannot be read, or the config is wrong.
+
+### JSON
+
+`--format json` on any of the three commands prints one object. `markers` holds every marker, and every key is always there, `null` or `[]` when empty. `due` is the worked-out date. `path` starts from the current folder.
+
+```console
+$ nondum lint --format json
+{
+  "version": 1,
+  "today": "2027-03-01",
+  "markers": [
+    {
+      "path": "src/app.rs",
+      "line": 1,
+      "end_line": 2,
+      "marker": "TODO",
+      "owner": "ana",
+      "defer": "2027-01-01",
+      "due": "2027-01-15",
+      "title": "drop the old flag",
+      "body": "Nobody reads it now.",
+      "links": []
+    }
+  ],
+  "problems": [
+    {
+      "path": "src/setup.py",
+      "line": 1,
+      "level": "error",
+      "message": "TODO: no `:` before the title"
+    }
+  ]
+}
+```
+
+The output above shows one of the five markers.
+
+### The text of a GitHub issue
+
+`nondum check --format github` prints Markdown for a GitHub issue: the overdue and passed markers, and each wrong form whose level is `error`. It prints nothing when there is nothing to remind of. It sends nothing to GitHub.
+
+```console
+$ nondum check --today 2027-03-01 --format github
+### Overdue
+
+- `src/app.rs:1` TODO (`ana`), due 2027-01-15: `drop the old flag` @ana-example
+
+### Passed
+
+- `src/app.rs:4` WAITING, passed on 2027-02-25: `the upstream fix`
+
+### Wrong form
+
+- `src/setup.py:1` ``TODO: no `:` before the title``
+```
+
+Titles are written as code, so a mention, HTML or a link in a comment stays plain text. Only an owner listed in `[owners]` is mentioned, and only for an overdue marker. A long list is cut to fit in one issue.
+
+## Config
+
+`nondum.toml` is optional. Without it, `TODO`, `FIXME`, `HACK` and `XXX` are markers, and nothing is required or forbidden. It is looked for from each path you name upwards, to the first one found or the root of the git repository.
+
+```toml
+forbidden = ["FIXME", "HACK", "XXX"]
+exclude = ["vendor/"] # as in .gitignore, from this file's folder
+due_days = 14
+
+[levels] # a flag wins
+no_date = "info"
+passed = "warn"
+overdue = "error"
+form = "error" # lower it to adopt nondum in a repo full of old TODOs
+
+[markers.TODO] # [markers] replaces the default words
+
+[markers.WAITING]
+due_days = 30
+
+[markers.SOMEDAY]
+due = false # no due date unless written
+
+[owners]
+ana = { github = "ana-example" } # who `--format github` mentions
+
+[require] # owner, defer, due or link
+WAITING = ["defer", "link"]
+
+[languages.nix] # a language of your own, or other marks for a known one
+extensions = ["nix"]
+line = ["#"]
+block = [["/*", "*/"]]
+strings = ["\""]
+```
+
+An unknown key is an error, and so is a word that is both a marker and forbidden.
+
+## Which files are read
+
+- Built-in languages: Rust, Python, JavaScript and TypeScript, shell, YAML, TOML, SQL, Terraform and HCL, Dockerfile, Makefile, HTML and Markdown.
+- A file without an extension whose `#!` line names a shell or Python is read as that language.
+- A file of another type is skipped and counted.
+- In a folder, what git ignores is skipped. Hidden files such as `.github/` are read, and `.git/` is not.
+- `exclude` also holds for a file you name, as pre-commit does.
+- In Markdown, only `<!-- -->` comments count, and not in a code block or inline code.
+
+## Known limits
+
+- Comments in `<script>` and `<style>` of an HTML file are not read.
+- Lines of a shell or Terraform heredoc are skipped.
+- SQL: no MySQL `#` comments, no `\'` in strings, no nested block comments.
+- In JavaScript, telling a regular expression from a division is a guess.
+- UTF-16 files are not read.
+- A marker behind a second comment sign, such as `// // TODO`, is not found.
+- In a folder, a file that matches `.gitignore` is skipped even when git tracks it.
+- A `nondum.toml` in a folder below the path you name is not used. Name that folder to use it.
 
 ## License
 

@@ -30,6 +30,7 @@ pub(super) struct Quote {
 
 #[derive(Debug, Clone)]
 pub struct Language {
+    #[cfg_attr(not(test), expect(dead_code))]
     name: String,
     extensions: Vec<String>,
     file_names: Vec<&'static str>,
@@ -72,6 +73,7 @@ impl Language {
         }
     }
 
+    #[cfg(test)]
     pub fn name(&self) -> &str {
         &self.name
     }
@@ -101,6 +103,27 @@ pub fn language_for<'a>(path: &Path, extra: &'a [Language]) -> Option<&'a Langua
                 .iter()
                 .find(|language| dockerfile && language.dialect == Dialect::Dockerfile)
         })
+}
+
+/// A shell or Python script told by its `#!` line, for a file without an extension.
+pub fn language_for_script(start: &[u8]) -> Option<&'static Language> {
+    let line = start
+        .strip_prefix(b"#!")?
+        .split(|&byte| byte == b'\n')
+        .next()?;
+    let line = String::from_utf8_lossy(line);
+    let mut words = line.split_whitespace();
+    let mut program = words.next()?.rsplit('/').next()?;
+    if program == "env" {
+        let named = words.find(|word| !word.starts_with('-') && !word.contains('='))?;
+        program = named.rsplit('/').next()?;
+    }
+    let dialect = match program.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.') {
+        "sh" | "bash" | "zsh" | "dash" | "ksh" => Dialect::Shell,
+        "python" => Dialect::Python,
+        _ => return None,
+    };
+    BUILT_IN.iter().find(|language| language.dialect == dialect)
 }
 
 #[derive(Clone, Copy)]

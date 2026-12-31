@@ -1,0 +1,225 @@
+//! `nondum.toml`: where it is found and what it may say.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use clap::ValueEnum;
+use ignore::gitignore::{Gitignore, GitignoreBuilder};
+use serde::{Deserialize, Serialize};
+
+use crate::parser::{DueRule, Rules};
+use crate::scanner::Language;
+
+const FILE_NAME: &str = "nondum.toml";
+const DEFAULT_MARKERS: [&str; 4] = ["TODO", "FIXME", "HACK", "XXX"];
+const DEFAULT_DUE_DAYS: u32 = 14;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, ValueEnum)]
+#[serde(rename_all = "lowercase")]
+pub enum Level {
+    Info,
+    Warn,
+    Error,
+}
+
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Levels {
+    pub no_date: Option<Level>,
+    pub passed: Option<Level>,
+    pub overdue: Option<Level>,
+    pub form: Option<Level>,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Field {
+    Owner,
+    Defer,
+    Due,
+    Link,
+}
+
+pub struct Config {
+    /// The words the parser looks for: the markers and the forbidden words.
+    pub rules: Rules,
+    pub forbidden: BTreeSet<String>,
+    pub require: BTreeMap<String, Vec<Field>>,
+    /// Owner to GitHub login.
+    pub github: BTreeMap<String, String>,
+    pub languages: Vec<Language>,
+    pub levels: Levels,
+    root: PathBuf,
+    exclude: Gitignore,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct Written {
+    forbidden: BTreeSet<String>,
+    exclude: Vec<String>,
+    due_days: Option<u32>,
+    levels: Levels,
+    markers: Option<BTreeMap<String, WrittenMarker>>,
+    owners: BTreeMap<String, Owner>,
+    require: BTreeMap<String, Vec<Field>>,
+    languages: BTreeMap<String, WrittenLanguage>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct WrittenMarker {
+    due: Option<bool>,
+    due_days: Option<u32>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Owner {
+    github: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WrittenLanguage {
+    extensions: Vec<String>,
+    #[serde(default)]
+    line: Vec<String>,
+    #[serde(default)]
+    block: Vec<(String, String)>,
+    #[serde(default)]
+    strings: Vec<String>,
+}
+
+/// The nearest `nondum.toml` from `folder` upwards, no higher than the git root.
+pub fn find(folder: &Path) -> Option<PathBuf> {
+    for folder in folder.ancestors() {
+        let file = folder.join(FILE_NAME);
+        if file.is_file() {
+            return Some(file);
+        }
+        if folder.join(".git").exists() {
+            break;
+        }
+    }
+    None
+}
+
+impl Config {
+    /// Without a file, the defaults.
+    pub fn load(file: Option<&Path>) -> Result<Self, String> {
+        let Some(file) = file else {
+            return Self::build(Written::default(), Path::new(""));
+        };
+        let fail = |error: String| format!("{}: {error}", file.display());
+        let text = fs::read_to_string(file).map_err(|error| fail(error.to_string()))?;
+        let written = toml::from_str(&text).map_err(|error| fail(error.to_string()))?;
+        let root = file.parent().unwrap_or(Path::new(""));
+        Self::build(written, root).map_err(fail)
+    }
+
+    fn build(written: Written, root: &Path) -> Result<Self, String> {
+        let markers = written.markers.unwrap_or_else(|| {
+            DEFAULT_MARKERS
+                .into_iter()
+                .filter(|word| !written.forbidden.contains(*word))
+                .map(|word| (word.to_string(), WrittenMarker::default()))
+                .collect()
+        });
+        for word in markers.keys().chain(&written.forbidden) {
+            if !is_marker_word(word) {
+                return Err(format!(
+                    "`{word}` is not a marker word: capitals, digits and `_`, starting with a capital"
+                ));
+            }
+        }
+        if let Some(word) = written.forbidden.iter().find(|w| markers.contains_key(*w)) {
+            return Err(format!("`{word}` is both a marker and forbidden"));
+        }
+        if let Some(word) = written.require.keys().find(|w| !markers.contains_key(*w)) {
+            return Err(format!("[require] names `{word}`, which is not a marker"));
+        }
+        let due_days = written.due_days.unwrap_or(DEFAULT_DUE_DAYS);
+        let mut rules: Rules = markers
+            .into_iter()
+            .map(|(word, marker)| {
+                let rule = DueRule {
+                    days: marker.due_days.unwrap_or(due_days),
+                    from_defer: marker.due.unwrap_or(true),
+                };
+                (word, rule)
+            })
+            .collect();
+        for word in &written.forbidden {
+            let rule = DueRule {
+                days: due_days,
+                from_defer: true,
+            };
+            rules.insert(word.clone(), rule);
+        }
+        let mut github = BTreeMap::new();
+        for (owner, entry) in written.owners {
+            let login = entry.github;
+            // The login is printed unescaped, so that GitHub notifies the person.
+            let valid =
+                !login.is_empty() && login.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+            if !valid {
+                return Err(format!("[owners] `{login}` is not a GitHub login"));
+            }
+            github.insert(owner, login);
+        }
+        let languages = written
+            .languages
+            .into_iter()
+            .map(|(name, language)| {
+                Language::new(
+                    name,
+                    language.extensions,
+                    language.line,
+                    language.block,
+                    language.strings,
+                )
+            })
+            .collect();
+        let mut exclude = GitignoreBuilder::new(root);
+        for pattern in &written.exclude {
+            exclude
+                .add_line(None, pattern)
+                .map_err(|error| format!("exclude: {error}"))?;
+        }
+        let exclude = exclude
+            .build()
+            .map_err(|error| format!("exclude: {error}"))?;
+        Ok(Self {
+            rules,
+            forbidden: written.forbidden,
+            require: written.require,
+            github,
+            languages,
+            levels: written.levels,
+            root: root.to_path_buf(),
+            exclude,
+        })
+    }
+
+    pub fn excludes(&self, path: &Path, is_folder: bool) -> bool {
+        if self.exclude.is_empty() {
+            return false;
+        }
+        path.strip_prefix(&self.root).is_ok_and(|inside| {
+            !inside.as_os_str().is_empty()
+                && self
+                    .exclude
+                    .matched_path_or_any_parents(inside, is_folder)
+                    .is_ignore()
+        })
+    }
+}
+
+fn is_marker_word(word: &str) -> bool {
+    word.starts_with(|c: char| c.is_ascii_uppercase())
+        && word
+            .chars()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+}

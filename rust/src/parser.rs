@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::fmt;
 
 use jiff::Span;
 use jiff::civil::Date;
@@ -29,6 +30,27 @@ pub enum FormError {
     OwnerAfterDate,
     PositionAfterKey,
     DueBeforeDefer,
+}
+
+impl fmt::Display for FormError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Self::MissingColon => write!(f, "no `:` before the title"),
+            Self::StraySpace => write!(f, "no space goes before `(` or `:`"),
+            Self::UnclosedParen => write!(f, "`(` is not closed"),
+            Self::EmptyParens => write!(f, "the parentheses are empty"),
+            Self::EmptyField => write!(f, "a field is empty"),
+            Self::MissingTitle => write!(f, "the title is missing"),
+            Self::BadDate(value) => write!(f, "`{value}` is not a date (YYYY-MM-DD)"),
+            Self::UnknownField(key) => write!(f, "unknown field `{key}`"),
+            Self::BadOwner(value) => write!(f, "`{value}` is not an owner name"),
+            Self::RepeatedField(field) => write!(f, "`{field}` is given twice"),
+            Self::SecondDate => write!(f, "a second date is written `due=`"),
+            Self::OwnerAfterDate => write!(f, "the owner goes before the date"),
+            Self::PositionAfterKey => write!(f, "a field without `key=` follows one with it"),
+            Self::DueBeforeDefer => write!(f, "the due date is before the defer date"),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -332,7 +354,7 @@ fn keep_earliest(slot: &mut Option<Date>, value: &str, errors: &mut Vec<FormErro
 }
 
 // jiff also reads other spellings, so the shape is checked first.
-fn parse_date(text: &str) -> Option<Date> {
+pub fn parse_date(text: &str) -> Option<Date> {
     let shaped = text.len() == 10
         && text.bytes().enumerate().all(|(i, byte)| match i {
             4 | 7 => byte == b'-',
