@@ -34,4 +34,4 @@ Work is tracked as markdown files under `.tracker/`, committed to git. Read `doc
 ## More to read
 
 - Run the program from source: `cargo run -- --version`.
-- `bake test` runs every test of the crate, as CI does.
+- `bake test` runs every test of the crate and of the release tooling (`tests/`), as CI does.

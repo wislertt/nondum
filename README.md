@@ -9,7 +9,7 @@ Nobody reads it now.
 
 ## Install
 
-From version 0.1, one of these:
+Use one of these:
 
 ```sh
 uvx nondum --help                    # run it from PyPI without installing
@@ -149,7 +149,7 @@ It could not run when, for example, a path is missing, a file cannot be read, or
 `--format json` on any of the three commands prints one object. `markers` holds every marker, and every key is always there, `null` or `[]` when empty. `due` is the worked-out date. `path` starts from the current folder.
 
 ```console
-$ nondum lint --format json
+$ nondum lint --today 2027-03-01 --format json
 {
   "version": 1,
   "today": "2027-03-01",
@@ -182,7 +182,7 @@ The output above shows one of the five markers.
 
 ### The text of a GitHub issue
 
-`nondum check --format github` prints Markdown for a GitHub issue: the overdue and passed markers, and each wrong form whose level is `error`. It prints nothing when there is nothing to remind of. It sends nothing to GitHub.
+`nondum check --format github` prints Markdown for a GitHub issue: the overdue and passed markers, and each wrong form whose level is `error`. A mistyped date is listed at any level, since it would otherwise never remind anyone. It prints nothing when there is nothing to remind of. It sends nothing to GitHub.
 
 ```console
 $ nondum check --today 2027-03-01 --format github
@@ -231,7 +231,7 @@ jobs:
 ```
 
 - `version` is the nondum release to install from PyPI.
-- `strict` is `false` by default: an overdue marker leaves the job green. With `true` the job fails on an overdue marker, after it has updated the issue. If you set it, also run `nondum check` on pull requests.
+- `strict` is `false` by default: an overdue marker leaves the job green. With `true` the job fails on an overdue marker, after it has updated the issue. It follows your config: when `nondum.toml` lowers `overdue`, the job stays green. If you set it, also run `nondum check` on pull requests.
 - In both, the job fails when it could not do its work, such as with a broken `nondum.toml`. The issue then stays as it was.
 - The workflow only touches an open issue that `github-actions[bot]` wrote and whose text starts with `<!-- nondum shared-remind -->`. Keep that line. An edit below it is lost on the next run.
 - If it finds two such issues, it keeps the oldest and closes the others as not planned.

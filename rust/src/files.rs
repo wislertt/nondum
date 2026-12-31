@@ -1,5 +1,3 @@
-//! Which files the named paths stand for, and the config of each.
-
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -9,7 +7,6 @@ use ignore::WalkBuilder;
 
 use crate::config::{self, Config};
 
-/// Absolute paths, each once, with the config of the path that named it.
 pub fn collect(paths: &[PathBuf]) -> Result<BTreeMap<PathBuf, Arc<Config>>, String> {
     let mut configs: BTreeMap<Option<PathBuf>, Arc<Config>> = BTreeMap::new();
     let mut files = BTreeMap::new();

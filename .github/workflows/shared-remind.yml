@@ -1,5 +1,3 @@
-# Keeps one issue in the caller's repository with its passed and overdue markers:
-# opens it, updates it, and closes it when none is left.
 name: shared-remind
 
 on:

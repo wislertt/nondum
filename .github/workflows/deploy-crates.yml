@@ -47,6 +47,12 @@ jobs:
             - name: setup-path
               run: echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
 
+            - name: verify-crate
+              if: ${{ !inputs.dry_run }}
+              run: >-
+                  env -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL
+                  bake deploy --registry "$REGISTRY" --version "$VERSION" --dry-run
+
             - name: crates-io-auth
               if: ${{ !inputs.dry_run }}
               id: crates-io-auth

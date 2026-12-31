@@ -325,11 +325,7 @@ impl Fields {
     }
 
     fn owner(&mut self, value: &str, errors: &mut Vec<FormError>) {
-        let valid = value.starts_with(|c: char| c.is_ascii_alphabetic())
-            && value
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
-        if !valid {
+        if !is_owner_name(value) {
             errors.push(FormError::BadOwner(value.to_string()));
         } else if self.owner.is_some() {
             errors.push(FormError::RepeatedField("owner"));
@@ -337,6 +333,13 @@ impl Fields {
             self.owner = Some(value.to_string());
         }
     }
+}
+
+pub fn is_owner_name(text: &str) -> bool {
+    text.starts_with(|c: char| c.is_ascii_alphabetic())
+        && text
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
 fn date_into(slot: &mut Option<Date>, key: &'static str, value: &str, errors: &mut Vec<FormError>) {

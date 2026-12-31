@@ -11,6 +11,7 @@ dev = [
   "deptry>=0.24.0",
   "maturin[zig]>=1.11.5",
   "pre-commit>=4.5.1",
+  "pytest>=9.0.2",
   "ruff>=0.17.6",
   "toml-sort>=0.24.3",
   "ty>=1.2.0"

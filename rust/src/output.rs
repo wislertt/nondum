@@ -1,11 +1,9 @@
-//! The three formats: text for people, JSON for programs, the text of a GitHub issue.
-
 use jiff::civil::Date;
 use serde::Serialize;
 
 use crate::config::Level;
 use crate::parser::State;
-use crate::report::{Found, Problem, Report};
+use crate::report::{Found, Group, Problem, Report};
 
 // GitHub refuses an issue body over 65536 characters.
 const ISSUE_LIMIT: usize = 60_000;
@@ -18,7 +16,7 @@ pub fn problems_text(report: &Report, problems: &[&Problem]) -> String {
             "{}:{}: {}: {}\n",
             plain(&problem.path),
             problem.line,
-            name(problem.level),
+            problem.level.name(),
             plain(&problem.message),
         ));
     }
@@ -38,24 +36,18 @@ pub fn problems_text(report: &Report, problems: &[&Problem]) -> String {
     text
 }
 
-/// `found` is in the order to print.
 pub fn list_text(report: &Report, found: &[&Found]) -> String {
     let mut text = String::new();
-    let mut heading = "";
+    let mut last = None;
     for one in found {
         let marker = &one.marker;
-        let state = marker.state(report.today);
-        let group = match state {
-            State::Overdue | State::Passed => "Passed",
-            State::Waiting => "Later",
-            State::NoDate => "No date",
-        };
-        if group != heading {
-            if !heading.is_empty() {
+        let group = Group::of(marker, report.today);
+        if last != Some(group) {
+            if last.is_some() {
                 text.push('\n');
             }
-            heading = group;
-            text.push_str(&format!("{heading}:\n"));
+            last = Some(group);
+            text.push_str(&format!("{}:\n", group.heading()));
         }
         let fields: Vec<String> = [
             marker.owner.clone(),
@@ -70,7 +62,7 @@ pub fn list_text(report: &Report, found: &[&Found]) -> String {
         } else {
             format!("({})", fields.join(", "))
         };
-        let overdue = if state == State::Overdue {
+        let overdue = if marker.state(report.today) == State::Overdue {
             " [overdue]"
         } else {
             ""
@@ -85,7 +77,7 @@ pub fn list_text(report: &Report, found: &[&Found]) -> String {
         for problem in &one.form {
             text.push_str(&format!(
                 "    {}: {}\n",
-                name(problem.level),
+                problem.level.name(),
                 plain(&problem.message)
             ));
         }
@@ -152,7 +144,6 @@ pub fn json(today: Date, found: &[&Found], problems: &[&Problem]) -> String {
     text
 }
 
-/// Empty when there is nothing to remind of.
 pub fn github(report: &Report) -> String {
     let mut overdue = Vec::new();
     let mut passed = Vec::new();
@@ -187,7 +178,8 @@ pub fn github(report: &Report) -> String {
             }
             State::Waiting | State::NoDate => {}
         }
-        for problem in one.form.iter().filter(|p| p.level == Level::Error) {
+        let listed = |problem: &&Problem| problem.level == Level::Error || problem.bad_date;
+        for problem in one.form.iter().filter(listed) {
             wrong.push(format!("- {at} {}", code(&shortened(&problem.message))));
         }
     }
@@ -216,14 +208,6 @@ pub fn github(report: &Report) -> String {
         text.push_str(&format!("\nNot shown, to fit in one issue: {left_out}.\n"));
     }
     text
-}
-
-fn name(level: Level) -> &'static str {
-    match level {
-        Level::Info => "info",
-        Level::Warn => "warn",
-        Level::Error => "error",
-    }
 }
 
 fn plural(count: usize) -> &'static str {

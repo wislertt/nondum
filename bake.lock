@@ -24,7 +24,7 @@ editable.deploy_without_env = "    deploy-crates-dry-run:\n        name: deploy-
 
 [managed-content.".github/workflows/deploy-crates.yml"]
 template = "bakelib.spaces.github_actions:deploy-crates.yml"
-hash = "sha256:26152553bfafcffa6cdbc682442f3d8f85ba98ff4acd59cb59e920030ac91a8a"
+hash = "sha256:0a7fc86fa1269405975cb195846aae632693346b62afff0133ca2e15aaa43f1b"
 
 [managed-content.".github/workflows/lint.yml"]
 template = "bakelib.spaces.github_actions:lint.yml"
@@ -89,8 +89,8 @@ editable.body = "- Keep the CLI the only interface, with no library API for Rust
 
 [managed-content."CONTRIBUTING.md"]
 template = "bakelib.factories:contributing.md"
-hash = "sha256:0a44605835c9c64c2b6f9ce51bb0e7af4702421b20cf8652d6660b10b57e37db"
-editable.repo = "- Run the program from source: `cargo run -- --version`.\n- `bake test` runs every test of the crate, as CI does.\n"
+hash = "sha256:5ed75d3d8ac3f9d15368c2cb23ff069931ebd7610024c54ed9e647c719fce881"
+editable.repo = "- Run the program from source: `cargo run -- --version`.\n- `bake test` runs every test of the crate and of the release tooling (`tests/`), as CI does.\n"
 
 [managed-content."GLOSSARY-MAP.md"]
 template = "bakelib.factories:glossary-map.md"

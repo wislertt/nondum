@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Keeps one open issue with what `nondum check --format github` prints for the current folder.
 set -euo pipefail
 
 mark='<!-- nondum shared-remind -->'
@@ -14,7 +13,6 @@ fail() {
     exit 1
 }
 
-# Sets $found to the exit code of `nondum check`: 0 without an error, 1 with one.
 check() {
     found=0
     nondum check --today "$today" "$@" || found=$?
@@ -33,7 +31,6 @@ our_open_issues() {
             | sort[]'
 }
 
-# send <method> <path> <jq arguments that build the request>
 send() {
     local method=$1 path=$2
     shift 2

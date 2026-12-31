@@ -91,4 +91,5 @@ fn a_terminal_escape_in_a_title_is_not_printed() {
     let run = repo.run(&["list"]);
 
     assert!(!run.stdout.contains(['\u{1b}', '\r']), "{:?}", run.stdout);
+    assert!(run.stdout.contains("done"), "{:?}", run.stdout);
 }

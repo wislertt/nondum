@@ -13,8 +13,8 @@ mod parser;
 mod report;
 mod scanner;
 
-use config::{Level, Levels};
-use report::{Found, Problem, Report};
+use config::{DEFAULT_FORM, DEFAULT_NO_DATE, DEFAULT_OVERDUE, DEFAULT_PASSED, Level, Levels};
+use report::{Found, Group, Problem, Report};
 
 /// Check and list TODO-style comment markers, with owners and dates.
 #[derive(Parser)]
@@ -39,14 +39,11 @@ enum Command {
         common: Common,
         #[arg(long, value_enum, default_value_t = CheckFormat::Text)]
         format: CheckFormat,
-        /// Level of a marker without a date [default: info]
-        #[arg(long, value_enum)]
+        #[arg(long, value_enum, help = level_help("a marker without a date", DEFAULT_NO_DATE))]
         no_date: Option<Level>,
-        /// Level of a passed defer date [default: warn]
-        #[arg(long, value_enum)]
+        #[arg(long, value_enum, help = level_help("a passed defer date", DEFAULT_PASSED))]
         passed: Option<Level>,
-        /// Level of a passed due date [default: error]
-        #[arg(long, value_enum)]
+        #[arg(long, value_enum, help = level_help("a passed due date", DEFAULT_OVERDUE))]
         overdue: Option<Level>,
     },
     /// List every marker: passed dates first, then by date, then those without one.
@@ -74,8 +71,11 @@ struct Common {
     /// Take this as today, as YYYY-MM-DD.
     #[arg(long, value_parser = date)]
     today: Option<Date>,
-    /// Level of a wrong form [default: error]
-    #[arg(long, value_enum)]
+    #[arg(
+        long,
+        value_enum,
+        help = level_help("a wrong form, forbidden word or missing field", DEFAULT_FORM)
+    )]
     form: Option<Level>,
 }
 
@@ -91,6 +91,10 @@ enum CheckFormat {
     Json,
     /// The text of a GitHub issue; empty when there is nothing to remind of.
     Github,
+}
+
+fn level_help(what: &str, default: Level) -> String {
+    format!("Level of {what} [default: {}]", default.name())
 }
 
 fn date(text: &str) -> Result<Date, String> {
@@ -199,12 +203,12 @@ fn run(command: Command) -> Result<(String, ExitCode), String> {
                             .as_ref()
                             .is_some_and(|name| owner.contains(name))
                 })
-                .filter(|one| !due || passed_on(one, report.today).is_some())
+                .filter(|one| !due || Group::of(&one.marker, report.today) == Group::Passed)
                 .collect();
             // Stable, so markers of one day stay in order of path and line.
             found.sort_by_key(|one| {
-                let day = one.marker.remind_on;
-                (passed_on(one, report.today).is_none(), day.is_none(), day)
+                let group = Group::of(&one.marker, report.today);
+                (group, one.marker.remind_on)
             });
             let output = match format {
                 Format::Text => output::list_text(&report, &found),
@@ -216,13 +220,6 @@ fn run(command: Command) -> Result<(String, ExitCode), String> {
             Ok((output, ExitCode::SUCCESS))
         }
     }
-}
-
-fn passed_on(one: &Found, today: Date) -> Option<Date> {
-    use parser::State::{Overdue, Passed};
-    matches!(one.marker.state(today), Passed | Overdue)
-        .then_some(one.marker.remind_on)
-        .flatten()
 }
 
 fn code(problems: &[&Problem]) -> ExitCode {

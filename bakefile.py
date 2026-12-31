@@ -18,6 +18,7 @@ from scripts.bakefile.mixins import (
     NightlyToolchainMixin,
     NoCoverageServicesMixin,
     RootPythonLintMixin,
+    RootPythonTestMixin,
     UploadGateMixin,
     WheelMixin,
 )
@@ -31,6 +32,7 @@ class MyBakebook(
     CrateMixin,
     NoCoverageServicesMixin,
     RootPythonLintMixin,
+    RootPythonTestMixin,
     RustSpace,
     PythonSpace,
     ZervFlowFactory,

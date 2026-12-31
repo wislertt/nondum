@@ -1,7 +1,7 @@
 mod common;
 
 use common::{Repo, TODAY};
-use rstest::rstest;
+use rstest::{Context, rstest};
 
 #[test]
 fn without_a_config_four_words_are_markers_and_nothing_is_demanded() {
@@ -140,6 +140,17 @@ fn a_language_of_your_own_is_read() {
     assert!(run.stdout.contains("2 markers."), "{}", run.stdout);
 }
 
+#[test]
+fn a_github_login_may_hold_an_underscore() {
+    let repo = Repo::new("config-login");
+    repo.file("nondum.toml", "[owners]\nana = { github = \"ana_corp\" }\n")
+        .file("a.rs", "// TODO(ana, 2027-01-01): late\n");
+
+    let run = repo.run(&["check", "--today", TODAY, "--format", "github"]);
+
+    assert!(run.stdout.contains(" @ana_corp\n"), "{}", run.stderr);
+}
+
 #[rstest]
 #[case("unknown_top = 1", "unknown_top")]
 #[case("[levels]\nlate = \"warn\"", "late")]
@@ -147,6 +158,11 @@ fn a_language_of_your_own_is_read() {
 #[case("[markers.TODO]\nsoon = true", "soon")]
 #[case("[owners]\nana = { github = \"ana\", slack = \"ana\" }", "slack")]
 #[case("[owners]\nana = { github = \"a b\" }", "not a GitHub login")]
+#[case(
+    "[owners]\n\"Bad Name\" = { github = \"ana\" }",
+    "`Bad Name` is not an owner name"
+)]
+#[case("[owners]\n2ana = { github = \"ana\" }", "`2ana` is not an owner name")]
 #[case("[languages.x]\nextensions = [\"x\"]\ncomment = [\"#\"]", "comment")]
 #[case(
     "forbidden = [\"TODO\"]\n[markers.TODO]",
@@ -156,9 +172,12 @@ fn a_language_of_your_own_is_read() {
 #[case("[require]\nWAITING = [\"link\"]", "not a marker")]
 #[case("[require]\nTODO = [\"title\"]", "title")]
 #[case("forbidden = ", "nondum.toml")]
-fn a_wrong_config_cannot_run(#[case] config: &str, #[case] says: &str) {
-    let name: String = says.chars().filter(char::is_ascii_alphanumeric).collect();
-    let repo = Repo::new(&format!("config-wrong-{name}-{}", config.len()));
+fn a_wrong_config_cannot_run(
+    #[context] context: Context,
+    #[case] config: &str,
+    #[case] says: &str,
+) {
+    let repo = Repo::new(&format!("config-wrong-{}", context.case.unwrap()));
     repo.file("nondum.toml", config);
 
     for command in ["lint", "check", "list"] {

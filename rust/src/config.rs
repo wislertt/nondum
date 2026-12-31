@@ -1,5 +1,3 @@
-//! `nondum.toml`: where it is found and what it may say.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -8,12 +6,16 @@ use clap::ValueEnum;
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use serde::{Deserialize, Serialize};
 
-use crate::parser::{DueRule, Rules};
+use crate::parser::{DueRule, Rules, is_owner_name};
 use crate::scanner::Language;
 
 const FILE_NAME: &str = "nondum.toml";
 const DEFAULT_MARKERS: [&str; 4] = ["TODO", "FIXME", "HACK", "XXX"];
 const DEFAULT_DUE_DAYS: u32 = 14;
+pub const DEFAULT_NO_DATE: Level = Level::Info;
+pub const DEFAULT_PASSED: Level = Level::Warn;
+pub const DEFAULT_OVERDUE: Level = Level::Error;
+pub const DEFAULT_FORM: Level = Level::Error;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, ValueEnum)]
 #[serde(rename_all = "lowercase")]
@@ -21,6 +23,16 @@ pub enum Level {
     Info,
     Warn,
     Error,
+}
+
+impl Level {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Info => "info",
+            Self::Warn => "warn",
+            Self::Error => "error",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, Deserialize)]
@@ -92,7 +104,6 @@ struct WrittenLanguage {
     strings: Vec<String>,
 }
 
-/// The nearest `nondum.toml` from `folder` upwards, no higher than the git root.
 pub fn find(folder: &Path) -> Option<PathBuf> {
     for folder in folder.ancestors() {
         let file = folder.join(FILE_NAME);
@@ -160,10 +171,15 @@ impl Config {
         }
         let mut github = BTreeMap::new();
         for (owner, entry) in written.owners {
+            if !is_owner_name(&owner) {
+                return Err(format!("[owners] `{owner}` is not an owner name"));
+            }
             let login = entry.github;
             // The login is printed unescaped, so that GitHub notifies the person.
-            let valid =
-                !login.is_empty() && login.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+            let valid = !login.is_empty()
+                && login
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
             if !valid {
                 return Err(format!("[owners] `{login}` is not a GitHub login"));
             }

@@ -1,5 +1,3 @@
-//! The markers of the named paths, and what is wrong with each.
-
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
@@ -7,9 +5,11 @@ use std::path::{Component, Path, PathBuf};
 use jiff::civil::Date;
 use serde::Serialize;
 
-use crate::config::{Config, Field, Level, Levels};
+use crate::config::{
+    Config, DEFAULT_FORM, DEFAULT_NO_DATE, DEFAULT_OVERDUE, DEFAULT_PASSED, Field, Level, Levels,
+};
 use crate::files;
-use crate::parser::{self, Marker, State};
+use crate::parser::{self, FormError, Marker, State};
 use crate::scanner::{Language, language_for, language_for_script, scan};
 
 pub struct Found {
@@ -24,12 +24,41 @@ pub struct Found {
     pub date: Option<Problem>,
 }
 
+/// In the order to list them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Group {
+    Passed,
+    Later,
+    NoDate,
+}
+
+impl Group {
+    pub fn of(marker: &Marker, today: Date) -> Self {
+        match marker.state(today) {
+            State::Overdue | State::Passed => Self::Passed,
+            State::Waiting => Self::Later,
+            State::NoDate => Self::NoDate,
+        }
+    }
+
+    pub fn heading(self) -> &'static str {
+        match self {
+            Self::Passed => "Passed",
+            Self::Later => "Later",
+            Self::NoDate => "No date",
+        }
+    }
+}
+
 #[derive(Clone, Serialize)]
 pub struct Problem {
     pub path: String,
     pub line: usize,
     pub level: Level,
     pub message: String,
+    /// A mistyped date never comes, so the issue names it at any level.
+    #[serde(skip)]
+    pub bad_date: bool,
 }
 
 pub struct Report {
@@ -40,7 +69,6 @@ pub struct Report {
     pub unknown: usize,
 }
 
-/// `flags` win over the levels of the config.
 pub fn read(paths: &[PathBuf], today: Date, flags: Levels) -> Result<Report, String> {
     let here = std::env::current_dir()
         .and_then(fs::canonicalize)
@@ -105,19 +133,25 @@ fn relative(path: &Path, here: &Path) -> String {
 
 fn judge(path: &str, marker: Marker, config: &Config, today: Date, flags: Levels) -> Found {
     let levels = config.levels;
-    let problem = |level: Level, message: String| Problem {
+    let problem = |level: Level, message: String, bad_date: bool| Problem {
         path: path.to_string(),
         line: marker.line,
         level,
         message,
+        bad_date,
     };
     let word = &marker.word;
     let forbidden = config.forbidden.contains(word);
+    let is_bad_date = |error: &FormError| matches!(error, FormError::BadDate(_));
     // A forbidden word has to go, so its form and fields are not judged.
     let messages = if forbidden {
-        vec![format!("{word}: forbidden word")]
+        let bad_date = marker.errors.iter().any(is_bad_date);
+        vec![(format!("{word}: forbidden word"), bad_date)]
     } else {
-        let wrong = marker.errors.iter().map(ToString::to_string);
+        let wrong = marker
+            .errors
+            .iter()
+            .map(|error| (error.to_string(), is_bad_date(error)));
         let required = config.require.get(word).into_iter().flatten();
         let missing = required.filter_map(|field| match field {
             Field::Owner => marker.owner.is_none().then_some("an owner"),
@@ -126,14 +160,14 @@ fn judge(path: &str, marker: Marker, config: &Config, today: Date, flags: Levels
             Field::Link => marker.links.is_empty().then_some("a link"),
         });
         wrong
-            .chain(missing.map(|what| format!("{what} is required")))
-            .map(|message| format!("{word}: {message}"))
+            .chain(missing.map(|what| (format!("{what} is required"), false)))
+            .map(|(message, bad_date)| (format!("{word}: {message}"), bad_date))
             .collect()
     };
-    let form_level = flags.form.or(levels.form).unwrap_or(Level::Error);
+    let form_level = flags.form.or(levels.form).unwrap_or(DEFAULT_FORM);
     let form = messages
         .into_iter()
-        .map(|message| problem(form_level, message))
+        .map(|(message, bad_date)| problem(form_level, message, bad_date))
         .collect();
     let title = match marker.title.as_str() {
         "" => String::new(),
@@ -142,19 +176,19 @@ fn judge(path: &str, marker: Marker, config: &Config, today: Date, flags: Levels
     let date = match marker.state(today) {
         State::Waiting => None,
         State::NoDate => Some((
-            flags.no_date.or(levels.no_date).unwrap_or(Level::Info),
+            flags.no_date.or(levels.no_date).unwrap_or(DEFAULT_NO_DATE),
             "no date".to_string(),
         )),
         State::Passed => marker.remind_on.map(|day| {
-            let level = flags.passed.or(levels.passed).unwrap_or(Level::Warn);
+            let level = flags.passed.or(levels.passed).unwrap_or(DEFAULT_PASSED);
             (level, format!("passed on {day}"))
         }),
         State::Overdue => marker.due.map(|due| {
-            let level = flags.overdue.or(levels.overdue).unwrap_or(Level::Error);
+            let level = flags.overdue.or(levels.overdue).unwrap_or(DEFAULT_OVERDUE);
             (level, format!("overdue, due {due}"))
         }),
     }
-    .map(|(level, what)| problem(level, format!("{word}: {what}{title}")));
+    .map(|(level, what)| problem(level, format!("{word}: {what}{title}"), false));
     let github = marker
         .owner
         .as_ref()

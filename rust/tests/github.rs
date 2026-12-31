@@ -1,7 +1,7 @@
 mod common;
 
 use common::{Repo, Run, TODAY};
-use rstest::rstest;
+use rstest::{Context, rstest};
 
 fn issue(repo: &Repo) -> Run {
     repo.run(&["check", "--today", TODAY, "--format", "github"])
@@ -48,6 +48,33 @@ fn a_wrong_form_is_listed_so_a_mistyped_date_still_reminds() {
     );
 }
 
+#[rstest]
+#[case::form(
+    "// TODO(2027-13-01): ship it\n",
+    "TODO: `2027-13-01` is not a date (YYYY-MM-DD)"
+)]
+#[case::forbidden("// XXX(2027-13-01): ship it\n", "XXX: forbidden word")]
+fn a_mistyped_date_is_listed_at_any_level(
+    #[context] context: Context,
+    #[values("info", "warn")] level: &str,
+    #[case] code: &str,
+    #[case] shown: &str,
+) {
+    let repo = Repo::new(&format!(
+        "github-date-{}-{level}",
+        context.description.unwrap()
+    ));
+    let config = format!("forbidden = [\"XXX\"]\n[levels]\nform = \"{level}\"\n");
+    repo.file("nondum.toml", &config).file("a.rs", code);
+
+    let run = issue(&repo);
+
+    assert_eq!(run.code, 0, "{}", run.stderr);
+    let lines: Vec<&str> = run.stdout.lines().skip(2).collect();
+    assert_eq!(lines.len(), 1, "{}", run.stdout);
+    assert!(lines[0].contains(shown), "{}", run.stdout);
+}
+
 #[test]
 fn nothing_to_remind_of_prints_nothing() {
     let repo = Repo::new("github-empty");
@@ -65,8 +92,8 @@ fn nothing_to_remind_of_prints_nothing() {
 #[case::backtick("a ` then @octocat", "``a ` then @octocat``")]
 #[case::backticks("``` @octocat ```end", "```` ``` @octocat ```end ````")]
 #[case::line_break("one\r- @octocat\u{2028}two", "`one - @octocat two`")]
-fn a_title_stays_plain_text(#[case] title: &str, #[case] shown: &str) {
-    let repo = Repo::new(&format!("github-escape-{}", title.len()));
+fn a_title_stays_plain_text(#[context] context: Context, #[case] title: &str, #[case] shown: &str) {
+    let repo = Repo::new(&format!("github-escape-{}", context.description.unwrap()));
     repo.file("a.rs", &format!("// TODO(2027-01-01): {title}\n"));
 
     let line = issue(&repo).stdout.lines().nth(2).unwrap().to_string();
