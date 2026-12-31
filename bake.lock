@@ -19,7 +19,7 @@ hash = "sha256:405bb9b039225b79e37cf7e570a3c1125c9504f346ecede75dad50350e0b41b5"
 
 [managed-content.".github/workflows/lint.yml"]
 template = "bakelib.spaces.github_actions:lint.yml"
-hash = "sha256:972bd7286fb4d6ca6871f5ac7c27cfdbcef287a7f59467638bc5321564860251"
+hash = "sha256:52aa803c1b003f929ccc9fddd48e23e48e52837ece40b5e0d6edfb732b6fa708"
 
 [managed-content.".github/workflows/security.yml"]
 template = "bakelib.spaces.github_actions:security.yml"

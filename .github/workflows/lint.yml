@@ -70,6 +70,9 @@ jobs:
                       echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
                   fi
 
+            - name: install-nightly-toolchain
+              run: rustup toolchain install nightly --component rustfmt --component clippy
+
             - name: run-pre-commit
               run: SKIP=lint pre-commit run --all-files
 

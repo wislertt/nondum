@@ -11,11 +11,17 @@ from bakelib import (
 )
 from bakelib.spaces.github_actions import ZERV_FLOW
 
-from scripts.bakefile.mixins import CargoTestMixin, NoCoverageServicesMixin, RootPythonLintMixin
+from scripts.bakefile.mixins import (
+    CargoTestMixin,
+    NightlyToolchainMixin,
+    NoCoverageServicesMixin,
+    RootPythonLintMixin,
+)
 
 
 class MyBakebook(
     CargoTestMixin,
+    NightlyToolchainMixin,
     NoCoverageServicesMixin,
     RootPythonLintMixin,
     RustSpace,
