@@ -188,7 +188,7 @@ fn an_issue_that_is_not_ours_stays_as_it_is(#[case] name: &str, #[case] other: V
     let remind = Remind::new(&format!("remind-other-{name}"), others);
 
     assert_eq!(remind.run("false").code, 0);
-    assert_eq!(remind.issues(), [other.clone()]);
+    assert_eq!(remind.issues(), std::slice::from_ref(&other));
 
     remind.repo.file("a.rs", OVERDUE);
     assert_eq!(remind.run("false").code, 0);
