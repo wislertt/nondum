@@ -16,7 +16,7 @@ mod report;
 mod scanner;
 
 use config::{DEFAULT_OVERDUE, DEFAULT_READY, DEFAULT_SYNTAX, DEFAULT_UNSCHEDULED, Level, Levels};
-use output::{Colour, GroupBy, View};
+use output::{Colour, GroupBy, Look, View};
 use report::{Found, Group, Problem, Report};
 
 const DEFAULT_WIDTH: usize = 80;
@@ -45,25 +45,21 @@ enum Command {
         #[arg(long, value_enum, default_value_t = Format::Text)]
         format: Format,
     },
-    /// Check the dates, and the syntax.
-    Check {
-        #[command(flatten)]
-        common: Common,
-        #[arg(long, value_enum, default_value_t = CheckFormat::Text)]
-        format: CheckFormat,
-        #[arg(long, value_enum, help = level_help("a marker without a date", DEFAULT_UNSCHEDULED))]
-        unscheduled: Option<Level>,
-        #[arg(long, value_enum, help = level_help("a defer date that has come", DEFAULT_READY))]
-        ready: Option<Level>,
-        #[arg(long, value_enum, help = level_help("a due date that is over", DEFAULT_OVERDUE))]
-        overdue: Option<Level>,
-    },
     /// List every marker: syntax errors, overdue, ready, unscheduled, then deferred.
     List {
         #[command(flatten)]
         common: Common,
-        #[arg(long, value_enum, default_value_t = Format::Text)]
-        format: Format,
+        /// Check the dates and the syntax: show each level, and exit 1 on an error.
+        #[arg(long)]
+        check: bool,
+        #[arg(long, value_enum, default_value_t = ListFormat::Text, requires_if("github", "check"))]
+        format: ListFormat,
+        #[arg(long, value_enum, requires = "check", help = level_help("a marker without a date, with --check", DEFAULT_UNSCHEDULED))]
+        unscheduled: Option<Level>,
+        #[arg(long, value_enum, requires = "check", help = level_help("a defer date that has come, with --check", DEFAULT_READY))]
+        ready: Option<Level>,
+        #[arg(long, value_enum, requires = "check", help = level_help("a due date that is over, with --check", DEFAULT_OVERDUE))]
+        overdue: Option<Level>,
         /// Only this marker word; may be given more than once.
         #[arg(long)]
         marker: Vec<String>,
@@ -73,10 +69,10 @@ enum Command {
         /// Only overdue and ready markers.
         #[arg(long)]
         due: bool,
-        /// Show the body of each marker; not with `--format json`.
+        /// Show the body of each marker; only in the text format.
         #[arg(long)]
         body: bool,
-        /// Put the markers under headings; not with `--format json`.
+        /// Put the markers under headings; only in the text format.
         #[arg(long, value_enum)]
         group_by: Option<GroupBy>,
     },
@@ -104,10 +100,10 @@ enum Format {
 }
 
 #[derive(Clone, Copy, ValueEnum)]
-enum CheckFormat {
+enum ListFormat {
     Text,
     Json,
-    /// The text of a GitHub issue; empty when there is nothing to remind of.
+    /// The text of a GitHub issue, with --check; empty when there is nothing to remind of.
     Github,
 }
 
@@ -184,43 +180,23 @@ fn run(command: Command) -> Result<(String, ExitCode), String> {
             let problems: Vec<&Problem> = found.iter().flat_map(|one| &one.syntax).collect();
             let output = match format {
                 Format::Text => {
-                    output::problems_text(&report, &problems, colour(&std::io::stdout()))
+                    let wrong: Vec<&Found> = found
+                        .into_iter()
+                        .filter(|one| !one.syntax.is_empty())
+                        .collect();
+                    text(&report, &wrong, Look::Lint, None, false)
                 }
                 Format::Json => output::json(report.today, &found, &problems),
             };
             Ok((output, code(&problems)))
         }
-        Command::Check {
+        Command::List {
             common,
+            check,
             format,
             unscheduled,
             ready,
             overdue,
-        } => {
-            let flags = Levels {
-                unscheduled,
-                ready,
-                overdue,
-                syntax: None,
-            };
-            let report = read(&common, flags)?;
-            let found: Vec<&Found> = report.found.iter().collect();
-            let problems: Vec<&Problem> = found
-                .iter()
-                .flat_map(|one| one.syntax.iter().chain(&one.date))
-                .collect();
-            let output = match format {
-                CheckFormat::Text => {
-                    output::problems_text(&report, &problems, colour(&std::io::stdout()))
-                }
-                CheckFormat::Json => output::json(report.today, &found, &problems),
-                CheckFormat::Github => output::github(&report),
-            };
-            Ok((output, code(&problems)))
-        }
-        Command::List {
-            common,
-            format,
             marker,
             owner,
             due,
@@ -228,12 +204,22 @@ fn run(command: Command) -> Result<(String, ExitCode), String> {
             group_by,
         } => {
             let text_only = [("--body", body), ("--group-by", group_by.is_some())];
-            if matches!(format, Format::Json)
+            if !matches!(format, ListFormat::Text)
                 && let Some((flag, _)) = text_only.iter().find(|(_, given)| *given)
             {
-                return Err(format!("{flag} cannot be used with --format json"));
+                let name = format.to_possible_value().expect("no format is hidden");
+                return Err(format!(
+                    "{flag} cannot be used with --format {}",
+                    name.get_name()
+                ));
             }
-            let report = read(&common, Levels::default())?;
+            let flags = Levels {
+                unscheduled,
+                ready,
+                overdue,
+                syntax: None,
+            };
+            let report = read(&common, flags)?;
             let mut found: Vec<&Found> = report
                 .found
                 .iter()
@@ -251,34 +237,55 @@ fn run(command: Command) -> Result<(String, ExitCode), String> {
                     !due || matches!(group, Group::Overdue | Group::Ready)
                 })
                 .collect();
-            // Stable, so markers of one day stay in order of path and line.
-            found.sort_by_key(|one| {
-                let group = Group::of(one, report.today);
-                (group, one.marker.remind_on)
-            });
+            // The JSON and the issue of a check go by path and line.
+            if !check || matches!(format, ListFormat::Text) {
+                // Stable, so markers of one day stay in order of path and line.
+                found.sort_by_key(|one| {
+                    let group = Group::of(one, report.today);
+                    (group, one.marker.remind_on)
+                });
+            }
+            let problems: Vec<&Problem> = found
+                .iter()
+                .flat_map(|one| one.syntax.iter().chain(one.date.iter().filter(|_| check)))
+                .collect();
             let output = match format {
-                Format::Text => {
-                    let stdout = std::io::stdout();
-                    let window = terminal_size_of(&stdout)
-                        .map(|(Width(columns), _)| usize::from(columns))
-                        .filter(|columns| *columns > 0);
-                    let view = View {
-                        group_by,
-                        body,
-                        width: window.unwrap_or(DEFAULT_WIDTH),
-                        cut: stdout.is_terminal(),
-                    };
-                    output::list_text(&report, &found, &view, colour(&stdout))
+                ListFormat::Text => {
+                    let look = if check { Look::Check } else { Look::List };
+                    text(&report, &found, look, group_by, body)
                 }
-                Format::Json => {
-                    let problems: Vec<&Problem> =
-                        found.iter().flat_map(|one| &one.syntax).collect();
-                    output::json(report.today, &found, &problems)
-                }
+                ListFormat::Json => output::json(report.today, &found, &problems),
+                ListFormat::Github => output::github(report.today, &found),
             };
-            Ok((output, ExitCode::SUCCESS))
+            let code = if check {
+                code(&problems)
+            } else {
+                ExitCode::SUCCESS
+            };
+            Ok((output, code))
         }
     }
+}
+
+fn text(
+    report: &Report,
+    found: &[&Found],
+    look: Look,
+    group_by: Option<GroupBy>,
+    body: bool,
+) -> String {
+    let stdout = std::io::stdout();
+    let window = terminal_size_of(&stdout)
+        .map(|(Width(columns), _)| usize::from(columns))
+        .filter(|columns| *columns > 0);
+    let view = View {
+        look,
+        group_by,
+        body,
+        width: window.unwrap_or(DEFAULT_WIDTH),
+        cut: stdout.is_terminal(),
+    };
+    output::list_text(report, found, &view, colour(&stdout))
 }
 
 fn code(problems: &[&Problem]) -> ExitCode {

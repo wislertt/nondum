@@ -11,23 +11,91 @@ const DATES: &str = "\
 // TODO(2027-02-01, due=2027-02-28): overdue
 ";
 
+fn head(left: &str, timing: &str) -> String {
+    let space = 80 - left.chars().count();
+    format!("{left}{timing:>space$}\n")
+}
+
+#[test]
+fn each_marker_shows_its_level_and_syntax_message_then_the_totals() {
+    let repo = Repo::new("check-shape");
+    repo.file(
+        "nondum.toml",
+        "[markers.TODO]\n[markers.SOMEDAY]\ndue = false\n",
+    )
+    .file(
+        "src/app.py",
+        "# TODO(ana, 2026-12-06): drop the old flag\n\n\n\n\n\n\n\
+             # TODO maya: this one has no colon in the right place\n",
+    )
+    .file(
+        "src/tracker.py",
+        "\n\n\n# TODO(sam, 2027-01-21): pad the id to 10 digits\n",
+    )
+    .file(
+        "web/banner.ts",
+        "\n\n\n\n// SOMEDAY: a dark theme for the banner\n",
+    );
+
+    let run = repo.run(&["list", "--check", "--today", "2027-01-01"]);
+
+    assert_eq!(run.code, 1, "{}", run.stderr);
+    assert_eq!(
+        run.stdout,
+        [
+            head(
+                "● error  TODO  maya: this one has no colon in the right place",
+                "syntax error"
+            ),
+            "         no `:` before the title\n         src/app.py:8\n\n".to_string(),
+            head("● error  TODO  drop the old flag", "12 days late"),
+            "         ana · src/app.py:1\n\n".to_string(),
+            head(
+                "● info   SOMEDAY  a dark theme for the banner",
+                "unscheduled"
+            ),
+            "         web/banner.ts:5\n\n".to_string(),
+            head("○        TODO  pad the id to 10 digits", "in 20 days"),
+            "         sam · src/tracker.py:4\n\n".to_string(),
+            "4 markers: 1 syntax error, 1 overdue, 1 unscheduled, 1 deferred. Files checked: 4.\n\
+             2 errors, 0 warnings, 1 info.\n"
+                .to_string(),
+        ]
+        .concat()
+    );
+}
+
 #[test]
 fn each_date_has_its_level() {
     let repo = Repo::new("check-levels");
     repo.file("a.rs", DATES);
 
-    let run = repo.run(&["check", "--today", TODAY]);
+    let run = repo.run(&["list", "--check", "--today", TODAY]);
 
     assert_eq!(run.code, 1, "{}", run.stderr);
+    let levels: Vec<String> = run
+        .stdout
+        .lines()
+        .filter(|line| line.starts_with(['●', '○']))
+        .map(|line| {
+            line.split("  ").next().unwrap().to_string() + " " + line.rsplit("  ").next().unwrap()
+        })
+        .collect();
     assert_eq!(
-        run.stdout,
-        "a.rs:1: info: TODO: unscheduled: no date\n\
-         a.rs:3: warn: TODO: ready since 2027-03-01: ready today\n\
-         a.rs:4: warn: TODO: ready since 2027-02-24: inside the days before the due date\n\
-         a.rs:5: warn: TODO: ready since 2027-02-01: due today\n\
-         a.rs:6: error: TODO: overdue, due 2027-02-28: overdue\n\
-         \n\
-         1 error, 3 warnings, 1 info. Files checked: 1.\n"
+        levels,
+        [
+            "● error 1 day late",
+            "● warn due today",
+            "● warn 9 days left",
+            "● warn 14 days left",
+            "● info unscheduled",
+            "○ in 92 days",
+        ]
+    );
+    assert!(
+        run.stdout.ends_with("\n1 error, 3 warnings, 1 info.\n"),
+        "{}",
+        run.stdout
     );
 }
 
@@ -36,9 +104,145 @@ fn a_flag_lowers_a_level() {
     let repo = Repo::new("check-flag");
     repo.file("a.rs", DATES);
 
-    let run = repo.run(&["check", "--today", TODAY, "--overdue", "warn"]);
+    let run = repo.run(&["list", "--check", "--today", TODAY, "--overdue", "warn"]);
 
     assert_eq!(run.code, 0, "{}", run.stdout);
+}
+
+#[test]
+fn only_warnings_exit_0_and_the_plain_list_never_fails() {
+    let repo = Repo::new("check-warn");
+    repo.file("a.rs", "// TODO(2027-03-01): ready today\n");
+    let warned = repo.run(&["list", "--check", "--today", TODAY]);
+    assert_eq!(warned.code, 0, "{}", warned.stderr);
+    assert!(
+        warned.stdout.ends_with("\n0 errors, 1 warning, 0 info.\n"),
+        "{}",
+        warned.stdout
+    );
+
+    repo.file("a.rs", DATES);
+    assert_eq!(repo.run(&["list", "--today", TODAY]).code, 0);
+}
+
+#[test]
+fn an_error_that_a_filter_hides_does_not_fail_the_run() {
+    let repo = Repo::new("check-hidden");
+    repo.file(
+        "a.rs",
+        "// TODO(ana, 2027-01-01): late\n// TODO(bo, 2027-03-01): ready\n",
+    );
+
+    for format in ["text", "json", "github"] {
+        let run = repo.run(&[
+            "list", "--check", "--today", TODAY, "--owner", "bo", "--format", format,
+        ]);
+
+        assert_eq!(run.code, 0, "{format}: {}", run.stdout);
+        assert!(!run.stdout.contains("late"), "{format}: {}", run.stdout);
+        assert!(run.stdout.contains("ready"), "{format}: {}", run.stdout);
+    }
+}
+
+#[test]
+fn a_marker_with_two_findings_counts_once_at_its_highest_level() {
+    let repo = Repo::new("check-twice");
+    repo.file("nondum.toml", "require = [\"owner\", \"link\"]\n")
+        .file("a.rs", "// TODO: x\n");
+
+    let run = repo.run(&["list", "--check", "--today", TODAY]);
+
+    assert_eq!(
+        run.stdout,
+        [
+            head("● error  TODO  x", "syntax error"),
+            "         an owner is required\n         a link is required\n         a.rs:1\n\n"
+                .to_string(),
+            "1 marker: 1 syntax error. Files checked: 2.\n1 error, 0 warnings, 0 info.\n"
+                .to_string(),
+        ]
+        .concat()
+    );
+}
+
+#[test]
+fn a_date_above_a_lowered_syntax_level_says_why_the_level_is_what_it_is() {
+    let repo = Repo::new("check-syntax-overdue");
+    repo.file("a.rs", "// TODO(2027-01-01) late and wrong\n");
+
+    let run = repo.run(&["list", "--check", "--today", TODAY, "--syntax", "warn"]);
+
+    assert_eq!(run.code, 1);
+    assert!(
+        run.stdout.contains(
+            "         no `:` before the title\n         overdue, due 2027-01-15\n         a.rs:1\n"
+        ),
+        "{}",
+        run.stdout
+    );
+}
+
+#[test]
+fn body_and_groups_work_with_check_in_text_alone() {
+    let repo = Repo::new("check-body");
+    repo.file("a.rs", "// TODO(ana, 2027-03-01): one\n// why\n");
+
+    let run = repo.run(&[
+        "list",
+        "--check",
+        "--today",
+        TODAY,
+        "--body",
+        "--group-by",
+        "owner",
+    ]);
+
+    assert!(
+        run.stdout.starts_with("ana 1\n\n● warn   TODO  one  "),
+        "{}",
+        run.stdout
+    );
+    assert!(
+        run.stdout
+            .contains("\n         why\n         ana · a.rs:1\n"),
+        "{}",
+        run.stdout
+    );
+    for format in ["json", "github"] {
+        let run = repo.run(&["list", "--check", "--body", "--format", format]);
+
+        assert_eq!(run.code, 2, "{format}: {}", run.stdout);
+        assert!(run.stderr.contains(format), "{}", run.stderr);
+    }
+}
+
+#[test]
+fn a_level_flag_or_the_github_format_needs_check() {
+    let repo = Repo::new("check-needed");
+
+    for flags in [
+        &["--overdue", "warn"][..],
+        &["--ready", "warn"],
+        &["--unscheduled", "warn"],
+        &["--format", "github"],
+    ] {
+        let run = repo.run(&[&["list"], flags].concat());
+
+        assert_eq!(run.code, 2, "{flags:?}: {}", run.stdout);
+        assert!(run.stderr.contains("--check"), "{flags:?}: {}", run.stderr);
+    }
+}
+
+#[test]
+fn check_is_no_command() {
+    let run = Repo::new("check-gone").run(&["check"]);
+
+    assert_eq!(run.code, 2);
+    assert!(
+        run.stderr.contains("unrecognized subcommand"),
+        "{}",
+        run.stderr
+    );
 }
 
 #[test]
@@ -46,12 +250,11 @@ fn a_mistyped_date_is_reported_too() {
     let repo = Repo::new("check-syntax");
     repo.file("a.rs", "// TODO(2027-02-30): typo\n");
 
-    let run = repo.run(&["check", "--today", TODAY]);
+    let run = repo.run(&["list", "--check", "--today", TODAY]);
 
     assert_eq!(run.code, 1, "{}", run.stderr);
     assert!(
-        run.stdout
-            .contains("a.rs:1: error: TODO: `2027-02-30` is not a date"),
+        run.stdout.contains("         `2027-02-30` is not a date"),
         "{}",
         run.stdout
     );
@@ -59,7 +262,7 @@ fn a_mistyped_date_is_reported_too() {
 
 #[test]
 fn a_today_that_is_no_date_cannot_run() {
-    let run = Repo::new("check-today").run(&["check", "--today", "soon"]);
+    let run = Repo::new("check-today").run(&["list", "--check", "--today", "soon"]);
 
     assert_eq!(run.code, 2);
 }
@@ -69,5 +272,5 @@ fn without_today_the_clock_is_read() {
     let repo = Repo::new("check-clock");
     repo.file("a.rs", "// TODO(2000-01-01): long ago\n");
 
-    assert_eq!(repo.run(&["check"]).code, 1);
+    assert_eq!(repo.run(&["list", "--check"]).code, 1);
 }

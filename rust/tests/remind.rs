@@ -259,7 +259,7 @@ fn a_broken_config_fails_and_leaves_the_issue(#[values("true", "false")] strict:
 
     assert_eq!(run.code, 1);
     assert!(
-        run.stderr.contains("nondum check could not run"),
+        run.stderr.contains("nondum list --check could not run"),
         "{}",
         run.stdout
     );

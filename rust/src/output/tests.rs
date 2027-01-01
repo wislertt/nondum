@@ -46,6 +46,7 @@ fn shown(report: &Report, view: View, colour: bool) -> String {
 
 fn view(width: usize) -> View {
     View {
+        look: Look::List,
         group_by: None,
         body: true,
         width,
@@ -175,34 +176,64 @@ fn problem(level: Level, message: &str) -> Problem {
     }
 }
 
-#[test]
-fn problems_in_a_terminal_colour_the_place_the_level_the_word_and_the_counts() {
-    let report = report("");
-    let all = [Level::Error, Level::Warn, Level::Info].map(|level| problem(level, "TODO: m: n"));
+fn checked(look: Look, width: usize) -> View {
+    View {
+        look,
+        body: false,
+        ..view(width)
+    }
+}
 
-    let text = problems_text(&report, &all.iter().collect::<Vec<_>>(), Colour(true));
+#[test]
+fn a_check_in_a_terminal_colours_the_mark_level_and_timing_by_the_level() {
+    let mut report = report("// TODO: a\n// TODO(2027-05-01): b\n");
+    report.found[0].date = Some(problem(Level::Info, "TODO: unscheduled: a"));
+
+    let text = shown(&report, checked(Look::Check, 40), true);
 
     assert_eq!(
         text,
-        "\x1b[1ma.rs:1\x1b[0m: \x1b[1;31merror\x1b[0m: \x1b[1mTODO\x1b[0m: m: n\n\
-         \x1b[1ma.rs:1\x1b[0m: \x1b[1;33mwarn\x1b[0m: \x1b[1mTODO\x1b[0m: m: n\n\
-         \x1b[1ma.rs:1\x1b[0m: \x1b[1;34minfo\x1b[0m: \x1b[1mTODO\x1b[0m: m: n\n\
+        "\x1b[1;34m●\x1b[0m \x1b[1;34minfo\x1b[0m   \x1b[35mTODO\x1b[0m  \x1b[1ma\x1b[0m\
+         \x20            \x1b[1;34munscheduled\x1b[0m\n\
+         \x20        \x1b[2ma.rs:1\x1b[0m\n\
          \n\
-         \x1b[1;31m1 error\x1b[0m, \x1b[1;33m1 warning\x1b[0m, \x1b[1;34m1 info\x1b[0m. \
-         \x1b[2mFiles checked: 1.\x1b[0m\n"
+         \x1b[2m○\x1b[0m        \x1b[2mTODO\x1b[0m  \x1b[2mb\x1b[0m\
+         \x20             \x1b[2min 61 days\x1b[0m\n\
+         \x20        \x1b[2ma.rs:2\x1b[0m\n\
+         \n\
+         \x1b[1m2 markers\x1b[0m: \x1b[1;34m1 unscheduled\x1b[0m, \x1b[2m1 deferred\x1b[0m. \
+         \x1b[2mFiles checked: 1.\x1b[0m\n\
+         \x1b[2m0 errors\x1b[0m, \x1b[2m0 warnings\x1b[0m, \x1b[1;34m1 info\x1b[0m.\n"
     );
 }
 
 #[test]
-fn a_count_of_zero_is_dim() {
-    let report = report("");
-    let one = problem(Level::Warn, "TODO: m");
+fn a_raised_level_colours_the_count_of_its_state_too() {
+    let mut report = report("// TODO: a\n");
+    report.found[0].date = Some(problem(Level::Error, "TODO: unscheduled: a"));
 
-    let text = problems_text(&report, &[&one], Colour(true));
+    let text = shown(&report, checked(Look::Check, 40), true);
+
+    assert!(text.contains("\x1b[1;31m1 unscheduled\x1b[0m"), "{text:?}");
+}
+
+#[test]
+fn lint_ends_with_the_verdict_and_keeps_codes_of_a_message_out() {
+    let mut report = report("// TODO: a\n");
+    report.found[0]
+        .syntax
+        .push(problem(Level::Warn, "TODO: m \u{1b}[2J"));
+    report.found[0].date = Some(problem(Level::Error, "TODO: unscheduled: a"));
+
+    let text = shown(&report, checked(Look::Lint, 40), true);
 
     assert!(
+        text.contains("\n         m  [2J\n         \x1b[2ma.rs:1\x1b[0m\n"),
+        "{text:?}"
+    );
+    assert!(
         text.ends_with(
-            "\x1b[2m0 errors\x1b[0m, \x1b[1;33m1 warning\x1b[0m, \x1b[2m0 info\x1b[0m. \
+            "\n\n\x1b[2m0 errors\x1b[0m, \x1b[1;33m1 warning\x1b[0m, \x1b[2m0 info\x1b[0m. \
              \x1b[2mFiles checked: 1.\x1b[0m\n"
         ),
         "{text:?}"
@@ -210,8 +241,20 @@ fn a_count_of_zero_is_dim() {
 }
 
 #[test]
+fn a_narrow_check_cuts_the_title_by_the_level_column_too() {
+    let report = report("// TODO: größer als die Zeile\n");
+
+    let text = shown(&report, checked(Look::Check, 37), false);
+
+    assert_eq!(
+        text.lines().next(),
+        Some("●        TODO  größer a…  unscheduled")
+    );
+}
+
+#[test]
 fn no_problems_is_green() {
-    let text = problems_text(&report(""), &[], Colour(true));
+    let text = shown(&report(""), checked(Look::Lint, 80), true);
 
     assert_eq!(
         text,

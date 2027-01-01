@@ -4,7 +4,7 @@ use common::{Repo, Run, TODAY};
 use rstest::{Context, rstest};
 
 fn issue(repo: &Repo) -> Run {
-    repo.run(&["check", "--today", TODAY, "--format", "github"])
+    repo.run(&["list", "--check", "--today", TODAY, "--format", "github"])
 }
 
 const OWNERS: &str = "[owners]\nana = { github = \"ana-hub\" }\n";

@@ -20,6 +20,15 @@ fn without_a_config_four_words_are_markers_and_nothing_is_demanded() {
     assert_eq!(repo.run(&["lint"]).code, 0);
 }
 
+fn wrong(what: &str, messages: &str, line: usize) -> String {
+    let left = format!("● error  {what}");
+    let space = 80 - left.chars().count();
+    format!(
+        "{left}{:>space$}\n         {messages}\n         a.rs:{line}\n\n",
+        "syntax error"
+    )
+}
+
 #[test]
 fn forbidden_words_and_required_fields_are_errors() {
     let repo = Repo::new("config-rules");
@@ -42,13 +51,21 @@ require = ["defer", "link"]
     assert_eq!(run.code, 1, "{}", run.stderr);
     assert_eq!(
         run.stdout,
-        "a.rs:1: error: FIXME: forbidden word\n\
-         a.rs:3: error: WAITING: a defer date is required\n\
-         a.rs:3: error: WAITING: a link is required\n\
-         a.rs:8: error: TODO: an owner is required\n\
-         a.rs:8: error: TODO: a due date is required\n\
-         \n\
-         5 errors, 0 warnings, 0 info. Files checked: 2.\n"
+        [
+            wrong("FIXME  broken", "forbidden word", 1),
+            wrong(
+                "WAITING  on them",
+                "a defer date is required\n         a link is required",
+                3
+            ),
+            wrong(
+                "TODO  x",
+                "an owner is required\n         a due date is required",
+                8
+            ),
+            "3 errors, 0 warnings, 0 info. Files checked: 2.\n".to_string(),
+        ]
+        .concat()
     );
 }
 
@@ -61,7 +78,16 @@ fn a_forbidden_default_word_needs_no_markers_table() {
     let run = repo.run(&["lint"]);
 
     assert_eq!(run.code, 1, "{}{}", run.stdout, run.stderr);
-    assert!(run.stdout.contains("XXX: forbidden word"), "{}", run.stdout);
+    assert!(
+        run.stdout.starts_with("● error  XXX  no "),
+        "{}",
+        run.stdout
+    );
+    assert!(
+        run.stdout.contains("         forbidden word\n"),
+        "{}",
+        run.stdout
+    );
 }
 
 #[test]
@@ -76,7 +102,7 @@ fn a_marker_sets_its_own_due_date() {
         "// TODO(2027-01-01): a\n\n// SOMEDAY(2027-01-01): b\n\n// WAITING(2027-01-01): c\n\n// FIXME: not a marker here\n",
     );
 
-    let run = repo.run(&["check", "--today", TODAY, "--format", "json"]);
+    let run = repo.run(&["list", "--check", "--today", TODAY, "--format", "json"]);
     let json: serde_json::Value = serde_json::from_str(&run.stdout).unwrap();
     let due: Vec<_> = json["markers"]
         .as_array()
@@ -104,8 +130,8 @@ fn a_level_comes_from_the_file_and_a_flag_wins() {
     )
     .file("a.rs", "// TODO(2020-01-01): old\n// TODO no colon\n");
 
-    assert_eq!(repo.run(&["check", "--today", TODAY]).code, 0);
-    let strict = repo.run(&["check", "--today", TODAY, "--overdue", "error"]);
+    assert_eq!(repo.run(&["list", "--check", "--today", TODAY]).code, 0);
+    let strict = repo.run(&["list", "--check", "--today", TODAY, "--overdue", "error"]);
     assert_eq!(strict.code, 1, "{}", strict.stdout);
     assert_eq!(repo.run(&["lint", "--syntax", "error"]).code, 1);
 }
@@ -129,10 +155,12 @@ require = []
 
     assert_eq!(
         run.stdout,
-        "a.rs:1: error: TODO: an owner is required\n\
-         a.rs:3: error: WAITING: a link is required\n\
-         \n\
-         2 errors, 0 warnings, 0 info. Files checked: 2.\n",
+        [
+            wrong("TODO  x", "an owner is required", 1),
+            wrong("WAITING  x", "a link is required", 3),
+            "2 errors, 0 warnings, 0 info. Files checked: 2.\n".to_string(),
+        ]
+        .concat(),
         "{}",
         run.stderr
     );
@@ -152,17 +180,18 @@ levels = { unscheduled = "error", syntax = "info" }
     )
     .file("a.rs", "// TODO: x\n\n// WAITING: x\n\n// WAITING x\n");
 
-    let own = repo.run(&["check", "--today", TODAY]);
-    let flag = repo.run(&["check", "--today", TODAY, "--unscheduled", "info"]);
+    let own = repo.run(&["list", "--check", "--today", TODAY]);
+    let flag = repo.run(&["list", "--check", "--today", TODAY, "--unscheduled", "info"]);
 
     assert_eq!(own.code, 1, "{}", own.stderr);
-    for line in [
-        "a.rs:1: warn: TODO: unscheduled",
-        "a.rs:3: error: WAITING: unscheduled",
-        "a.rs:5: info: WAITING: no `:`",
-    ] {
-        assert!(own.stdout.contains(line), "{}", own.stdout);
-    }
+    // The last one is wrong at `info` and unscheduled at `error`.
+    let levels: Vec<&str> = own
+        .stdout
+        .lines()
+        .filter_map(|line| line.strip_prefix("● "))
+        .map(|line| line.split_whitespace().next().unwrap())
+        .collect();
+    assert_eq!(levels, ["error", "warn", "error"], "{}", own.stdout);
     assert_eq!(flag.code, 0, "{}", flag.stdout);
 }
 
@@ -201,7 +230,7 @@ fn a_github_login_may_hold_an_underscore() {
     repo.file("nondum.toml", "[owners]\nana = { github = \"ana_corp\" }\n")
         .file("a.rs", "// TODO(ana, 2027-01-01): late\n");
 
-    let run = repo.run(&["check", "--today", TODAY, "--format", "github"]);
+    let run = repo.run(&["list", "--check", "--today", TODAY, "--format", "github"]);
 
     assert!(run.stdout.contains(" @ana_corp\n"), "{}", run.stderr);
 }
@@ -237,10 +266,10 @@ fn a_wrong_config_cannot_run(
     let repo = Repo::new(&format!("config-wrong-{}", context.case.unwrap()));
     repo.file("nondum.toml", config);
 
-    for command in ["lint", "check", "list"] {
-        let run = repo.run(&[command]);
+    for command in [&["lint"][..], &["list"], &["list", "--check"]] {
+        let run = repo.run(command);
 
-        assert_eq!(run.code, 2, "{command}: {}", run.stdout);
+        assert_eq!(run.code, 2, "{command:?}: {}", run.stdout);
         assert!(run.stderr.contains(says), "{}", run.stderr);
     }
 }

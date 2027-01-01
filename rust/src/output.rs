@@ -44,46 +44,6 @@ impl Colour {
     }
 }
 
-pub fn problems_text(report: &Report, problems: &[&Problem], colour: Colour) -> String {
-    let mut text = String::new();
-    for problem in problems {
-        let place = format!("{}:{}", plain(&problem.path), problem.line);
-        let message = plain(&problem.message);
-        // A message starts with its marker word and a colon.
-        let message = match message.split_once(':') {
-            Some((word, rest)) => format!("{}:{rest}", colour.paint(BOLD, word)),
-            None => message,
-        };
-        text.push_str(&format!(
-            "{}: {}: {message}\n",
-            colour.paint(BOLD, &place),
-            colour.level(problem.level),
-        ));
-    }
-    let total = if problems.is_empty() {
-        colour.paint(GREEN, "No problems.")
-    } else {
-        text.push('\n');
-        let count = |level: Level, name: &str| {
-            let count = problems.iter().filter(|p| p.level == level).count();
-            let ending = match level {
-                Level::Info => "",
-                _ => plural(count),
-            };
-            let code = if count > 0 { level_code(level) } else { DIM };
-            colour.paint(code, &format!("{count} {name}{ending}"))
-        };
-        format!(
-            "{}, {}, {}.",
-            count(Level::Error, "error"),
-            count(Level::Warn, "warning"),
-            count(Level::Info, "info"),
-        )
-    };
-    text.push_str(&format!("{total} {}\n", colour.paint(DIM, &files(report))));
-    text
-}
-
 fn level_code(level: Level) -> &'static str {
     match level {
         Level::Error => RED,
@@ -135,7 +95,17 @@ impl Key<'_> {
     }
 }
 
+#[derive(Clone, Copy, PartialEq)]
+pub enum Look {
+    List,
+    /// Each marker with its level, then the verdict.
+    Check,
+    /// As `Check`, for the syntax alone.
+    Lint,
+}
+
 pub struct View {
+    pub look: Look,
     pub group_by: Option<GroupBy>,
     pub body: bool,
     pub width: usize,
@@ -159,7 +129,7 @@ impl View {
 pub fn list_text(report: &Report, found: &[&Found], view: &View, colour: Colour) -> String {
     let rows: Vec<Row> = found
         .iter()
-        .map(|one| Row::new(one, report.today))
+        .map(|one| Row::new(one, report.today, view.look))
         .collect();
     let markers = |rows: &[&Row]| {
         let markers: Vec<String> = rows.iter().map(|row| row.lines(view, colour)).collect();
@@ -181,6 +151,14 @@ pub fn list_text(report: &Report, found: &[&Found], view: &View, colour: Colour)
     };
     if !rows.is_empty() {
         text.push('\n');
+    }
+    if view.look == Look::Lint {
+        text.push_str(&format!(
+            "{} {}\n",
+            verdict(&rows, colour),
+            colour.paint(DIM, &files(report))
+        ));
+        return text;
     }
     let total = format!("{} marker{}", rows.len(), plural(rows.len()));
     text.push_str(&colour.paint(BOLD, &total));
@@ -206,7 +184,9 @@ pub fn list_text(report: &Report, found: &[&Found], view: &View, colour: Colour)
         text.push_str(&format!(": {}", counts.join(", ")));
     }
     text.push_str(&format!(". {}\n", colour.paint(DIM, &files(report))));
-    if rows.iter().any(|row| row.group == Group::SyntaxError) {
+    if view.look == Look::Check {
+        text.push_str(&format!("{}\n", verdict(&rows, colour)));
+    } else if rows.iter().any(|row| row.group == Group::SyntaxError) {
         text.push_str(&format!(
             "{} {}\n",
             colour.paint(DIM, "What is wrong with the syntax:"),
@@ -216,20 +196,74 @@ pub fn list_text(report: &Report, found: &[&Found], view: &View, colour: Colour)
     text
 }
 
+// A marker counts once, at its highest level.
+fn verdict(rows: &[Row], colour: Colour) -> String {
+    let levels: Vec<Level> = rows.iter().filter_map(|row| row.level).collect();
+    if levels.is_empty() {
+        return colour.paint(GREEN, "No problems.");
+    }
+    let count = |level: Level, name: &str| {
+        let count = levels.iter().filter(|one| **one == level).count();
+        let ending = match level {
+            Level::Info => "",
+            _ => plural(count),
+        };
+        let code = if count > 0 { level_code(level) } else { DIM };
+        colour.paint(code, &format!("{count} {name}{ending}"))
+    };
+    format!(
+        "{}, {}, {}.",
+        count(Level::Error, "error"),
+        count(Level::Warn, "warning"),
+        count(Level::Info, "info"),
+    )
+}
+
 struct Row<'a> {
     one: &'a Found,
     group: Group,
     timing: String,
+    /// The highest level of what is checked; `None` in a plain list.
+    level: Option<Level>,
+    /// What is wrong with the syntax, without the marker word.
+    messages: Vec<String>,
 }
 
 impl<'a> Row<'a> {
-    fn new(one: &'a Found, today: Date) -> Self {
+    fn new(one: &'a Found, today: Date, look: Look) -> Self {
         let group = Group::of(one, today);
         let timing = match group {
             Group::SyntaxError => "syntax error".to_string(),
             _ => timing(&one.marker, today),
         };
-        Self { one, group, timing }
+        let syntax = worst(&one.syntax);
+        let date = one.date.as_ref().filter(|_| look == Look::Check);
+        let level = match look {
+            Look::List => None,
+            Look::Check | Look::Lint => syntax.max(date.map(|problem| problem.level)),
+        };
+        let mut messages = Vec::new();
+        if look != Look::List && syntax.is_some() {
+            let prefix = format!("{}: ", one.marker.word);
+            let short = |problem: &'a Problem| {
+                let message = problem.message.as_str();
+                message.strip_prefix(&prefix).unwrap_or(message)
+            };
+            messages.extend(one.syntax.iter().map(|problem| plain(short(problem))));
+            // A date above the syntax level says why the level is what it is.
+            if let Some(date) = date.filter(|problem| Some(problem.level) > syntax) {
+                let title = format!(": {}", one.marker.title);
+                let what = short(date);
+                messages.push(plain(what.strip_suffix(&title).unwrap_or(what)));
+            }
+        }
+        Self {
+            one,
+            group,
+            timing,
+            level,
+            messages,
+        }
     }
 
     fn lines(&self, view: &View, colour: Colour) -> String {
@@ -240,19 +274,29 @@ impl<'a> Row<'a> {
         let width = view.width();
 
         let mark = if later { "○" } else { "●" };
+        // The level has a column of its own, as wide as `error` and two spaces.
+        let (level, level_width) = match (view.look, self.level) {
+            (Look::List, _) => (String::new(), 0),
+            (_, Some(level)) => {
+                let space = " ".repeat(7 - level.name().len());
+                (format!("{}{space}", colour.paint(state, level.name())), 7)
+            }
+            (_, None) => (" ".repeat(7), 7),
+        };
+        let indent = " ".repeat(2 + level_width);
         let word = plain(&marker.word);
         let title = match marker.title.as_str() {
             "" => "(no title)".to_string(),
             title => plain(title),
         };
-        let before = 2 + word.chars().count() + 2;
+        let before = 2 + level_width + word.chars().count() + 2;
         let after = self.timing.chars().count();
         let title = view.fit(title, width.saturating_sub(before + 2 + after));
         let space = width
             .saturating_sub(before + title.chars().count() + after)
             .max(2);
         let mut text = format!(
-            "{} {}  {}{}{}\n",
+            "{} {level}{}  {}{}{}\n",
             colour.paint(state, mark),
             colour.paint(tone(MAGENTA), &word),
             colour.paint(tone(BOLD), &title),
@@ -262,17 +306,21 @@ impl<'a> Row<'a> {
 
         if view.body {
             for line in marker.body.lines() {
-                let line = view.fit(plain(line), width.saturating_sub(2));
+                let line = view.fit(plain(line), width.saturating_sub(indent.len()));
                 let line = if later {
                     colour.paint(DIM, &line)
                 } else {
                     line
                 };
-                text.push_str(&format!("  {line}\n"));
+                text.push_str(&format!("{indent}{line}\n"));
             }
         }
+        // Never cut: this is what has to be read.
+        for message in &self.messages {
+            text.push_str(&format!("{indent}{message}\n"));
+        }
 
-        text.push_str("  ");
+        text.push_str(&indent);
         if let Some(owner) = &marker.owner {
             text.push_str(&colour.paint(tone(CYAN), &plain(owner)));
             text.push_str(&colour.paint(DIM, " · "));
@@ -284,18 +332,29 @@ impl<'a> Row<'a> {
     }
 }
 
+fn worst(problems: &[Problem]) -> Option<Level> {
+    problems.iter().map(|problem| problem.level).max()
+}
+
 fn state_code<'a>(group: Group, rows: impl IntoIterator<Item = &'a Row<'a>>) -> &'static str {
-    match group {
-        Group::SyntaxError => {
-            let problems = rows.into_iter().flat_map(|row| &row.one.syntax);
-            let worst = problems.map(|problem| problem.level).max();
-            worst.map_or(RED, level_code)
-        }
-        Group::Overdue => RED,
-        Group::Ready => YELLOW,
-        Group::Unscheduled => BLUE,
-        Group::Deferred => DIM,
+    if group == Group::Deferred {
+        return DIM;
     }
+    let level = rows
+        .into_iter()
+        .filter_map(|row| match (row.level, group) {
+            (None, Group::SyntaxError) => worst(&row.one.syntax),
+            (level, _) => level,
+        })
+        .max();
+    level.map_or(
+        match group {
+            Group::Ready => YELLOW,
+            Group::Unscheduled => BLUE,
+            _ => RED,
+        },
+        level_code,
+    )
 }
 
 fn timing(marker: &Marker, today: Date) -> String {
@@ -372,11 +431,11 @@ pub fn json(today: Date, found: &[&Found], problems: &[&Problem]) -> String {
     text
 }
 
-pub fn github(report: &Report) -> String {
+pub fn github(today: Date, found: &[&Found]) -> String {
     let mut overdue = Vec::new();
     let mut ready = Vec::new();
     let mut wrong = Vec::new();
-    for one in &report.found {
+    for one in found {
         let marker = &one.marker;
         let at = code(&format!("{}:{}", one.path, marker.line));
         let owner = marker
@@ -388,7 +447,7 @@ pub fn github(report: &Report) -> String {
             title => format!(": {}", code(&shortened(title))),
         };
         let line = |when: String| format!("- {at} {}{owner}, {when}{title}", marker.word);
-        match marker.state(report.today) {
+        match marker.state(today) {
             State::Overdue => {
                 let tag = one
                     .github

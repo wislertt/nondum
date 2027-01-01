@@ -15,8 +15,8 @@ fail() {
 
 check() {
     found=0
-    nondum check --today "$today" "$@" || found=$?
-    [ "$found" -le 1 ] || fail "nondum check could not run (exit code $found)"
+    nondum list --check --today "$today" "$@" || found=$?
+    [ "$found" -le 1 ] || fail "nondum list --check could not run (exit code $found)"
 }
 
 # A person's issue that quotes our text has another author, and a pull request is no reminder.

@@ -40,7 +40,7 @@ body line
 
 ## Commands
 
-In a terminal the output of `list`, `lint` and `check` has colour. A pipe, a file, `json` and `github` get none, and `NO_COLOR` turns it off. The help has colour too.
+In a terminal the output of `list` and `lint` has colour. A pipe, a file, `json` and `github` get none, and `NO_COLOR` turns it off. The help has colour too.
 
 Each command takes files and folders, and reads the current folder when you name none. `--today 2027-03-01` sets another day than the computer's. The examples below run on this folder, which also has a `LICENSE`:
 
@@ -80,40 +80,18 @@ due = false
 
 ### lint: the syntax
 
+`lint` shows each marker that has a syntax error, a forbidden word or a missing field: its level, the marker word and title, each message and the place. It ignores today's date.
+
 ```console
 $ nondum lint
-src/setup.py:1: error: TODO: no `:` before the title
+● error  TODO  remove this                                          syntax error
+         no `:` before the title
+         src/setup.py:1
 
 1 error, 0 warnings, 0 info. Files checked: 3. Skipped, unknown type: 1.
 ```
 
 With nothing found, the last line reads `No problems.` and the count of files.
-
-### check: the dates and the syntax
-
-```console
-$ nondum check --today 2027-03-01
-src/app.rs:1: error: TODO: overdue, due 2027-01-15: drop the old flag
-src/app.rs:4: warn: WAITING: ready since 2027-02-25: the upstream fix
-src/app.rs:7: info: SOMEDAY: unscheduled: a faster parser
-src/setup.py:1: error: TODO: no `:` before the title
-src/setup.py:1: info: TODO: unscheduled: remove this
-
-2 errors, 1 warning, 2 info. Files checked: 3. Skipped, unknown type: 1.
-```
-
-A flag sets the level of one finding to `info`, `warn` or `error`:
-
-| Flag            | What it finds          | Default |
-| --------------- | ---------------------- | ------- |
-| `--unscheduled` | a marker with no date  | `info`  |
-| `--ready`       | a defer date that came | `warn`  |
-| `--overdue`     | an overdue marker      | `error` |
-| `--syntax`      | a syntax error         | `error` |
-
-`lint` takes `--syntax` only. It also covers forbidden words and required fields.
-
-A marker is ready from its defer date on. It is overdue only from the day after its due date.
 
 ### list: every marker
 
@@ -179,23 +157,64 @@ No owner 4
 What is wrong with the syntax: nondum lint
 ```
 
-`--body` and `--group-by` do not go with `--format json`, which always has the body.
+`--body` and `--group-by` are for the text alone, not `--format json` or `github`. The JSON always has the body.
 
 `--due` keeps the overdue and the ready markers. `--marker TODO` and `--owner ana` keep one word or one owner, and each may be given more than once.
 
+### list --check: the dates and the syntax
+
+`list --check` is the list with a level on each marker: `error`, `warn` or `info`. A deferred marker has none. Each message about the syntax stands on a line of its own, above the place.
+
+```console
+$ nondum list --check --today 2027-03-01
+● error  TODO  remove this                                          syntax error
+         no `:` before the title
+         src/setup.py:1
+
+● error  TODO  drop the old flag                                    45 days late
+         ana · src/app.rs:1
+
+● warn   WAITING  the upstream fix                                  10 days left
+         src/app.rs:4
+
+● info   SOMEDAY  a faster parser                                    unscheduled
+         src/app.rs:7
+
+○        TODO  bump the version                                       in 31 days
+         src/setup.py:2
+
+5 markers: 1 syntax error, 1 overdue, 1 ready, 1 unscheduled, 1 deferred. Files checked: 3. Skipped, unknown type: 1.
+2 errors, 1 warning, 1 info.
+```
+
+A marker with several findings stands once and counts once, at its highest level. `--marker`, `--owner`, `--due`, `--body` and `--group-by` work with it, and the totals and the exit code cover only what is shown.
+
+A flag sets the level of one finding to `info`, `warn` or `error`:
+
+| Flag            | What it finds          | Default |
+| --------------- | ---------------------- | ------- |
+| `--unscheduled` | a marker with no date  | `info`  |
+| `--ready`       | a defer date that came | `warn`  |
+| `--overdue`     | an overdue marker      | `error` |
+| `--syntax`      | a syntax error         | `error` |
+
+The first three need `--check`. `lint` takes `--syntax` only.
+
+A marker is ready from its defer date on. It is overdue only from the day after its due date.
+
 ### Exit codes
 
-| Code | `lint` and `check`    | `list`           |
-| ---- | --------------------- | ---------------- |
-| 0    | clean, or only warned | listed           |
-| 1    | at least one error    | not used         |
-| 2    | it could not run      | it could not run |
+| Code | `lint` and `list --check` | `list`           |
+| ---- | ------------------------- | ---------------- |
+| 0    | clean, or only warned     | listed           |
+| 1    | at least one error        | not used         |
+| 2    | it could not run          | it could not run |
 
 It could not run when, for example, a path is missing, a file cannot be read, or the config is wrong.
 
 ### JSON
 
-`--format json` on any of the three commands prints one object. `markers` holds every marker, and every key is always there, `null` or `[]` when empty. `due` is the worked-out date. `path` starts from the current folder.
+`--format json` on `lint` and `list` prints one object. `markers` holds every marker shown, and every key is always there, `null` or `[]` when empty. `due` is the worked-out date. `path` starts from the current folder. `problems` holds one entry for each finding: the syntax, and with `--check` the dates too.
 
 ```console
 $ nondum lint --today 2027-03-01 --format json
@@ -231,10 +250,10 @@ The output above shows one of the five markers.
 
 ### The text of a GitHub issue
 
-`nondum check --format github` prints Markdown for a GitHub issue: the overdue and ready markers, and each syntax error whose level is `error`. A mistyped date is listed at any level, since it would otherwise never remind anyone. It prints nothing when there is nothing to remind of. It sends nothing to GitHub.
+`nondum list --check --format github` prints Markdown for a GitHub issue: the overdue and ready markers, and each syntax error whose level is `error`. A mistyped date is listed at any level, since it would otherwise never remind anyone. It prints nothing when there is nothing to remind of. It sends nothing to GitHub.
 
 ```console
-$ nondum check --today 2027-03-01 --format github
+$ nondum list --check --today 2027-03-01 --format github
 ### Overdue
 
 - `src/app.rs:1` TODO (`ana`), due 2027-01-15: `drop the old flag` @ana-example
@@ -252,7 +271,7 @@ Titles are written as code, so a mention, HTML or a link in a comment stays plai
 
 ## Remind with a GitHub issue
 
-A date passes without a commit, so nobody runs `check` on that day. The reusable workflow `shared-remind.yml` keeps one issue in your repository with the text of `nondum check --format github`. It opens the issue, updates it, and closes it when there is nothing left to remind of.
+A date passes without a commit, so nobody runs the check on that day. The reusable workflow `shared-remind.yml` keeps one issue in your repository with the text of `nondum list --check --format github`. It opens the issue, updates it, and closes it when there is nothing left to remind of.
 
 Call it from a workflow of your own, with a [released version](https://github.com/wislertt/nondum/releases) in place of both `X.Y.Z`:
 
@@ -280,7 +299,7 @@ jobs:
 ```
 
 - `version` is the nondum release to install from PyPI.
-- `strict` is `false` by default: an overdue marker leaves the job green. With `true` the job fails on an overdue marker, after it has updated the issue. It follows your config: when `nondum.toml` lowers `overdue`, the job stays green. If you set it, also run `nondum check` on pull requests.
+- `strict` is `false` by default: an overdue marker leaves the job green. With `true` the job fails on an overdue marker, after it has updated the issue. It follows your config: when `nondum.toml` lowers `overdue`, the job stays green. If you set it, also run `nondum list --check` on pull requests.
 - In both, the job fails when it could not do its work, such as with a broken `nondum.toml`. The issue then stays as it was.
 - The workflow only touches an open issue that `github-actions[bot]` wrote and whose text starts with `<!-- nondum shared-remind -->`. Keep that line. An edit below it is lost on the next run.
 - If it finds two such issues, it keeps the oldest and closes the others as not planned.

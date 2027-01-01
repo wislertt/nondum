@@ -235,10 +235,9 @@ fn several_paths_may_be_several_repos() {
 }
 
 #[test]
-fn a_github_format_is_for_check_only() {
+fn lint_has_no_github_format() {
     let repo = Repo::new("list-github");
 
-    assert_eq!(repo.run(&["list", "--format", "github"]).code, 2);
     assert_eq!(repo.run(&["lint", "--format", "github"]).code, 2);
 }
 
@@ -251,9 +250,9 @@ fn a_pipe_gets_no_colour_even_when_colour_is_forced() {
         &["list"][..],
         &["list", "--body", "--group-by", "status"],
         &["list", "--format", "json"],
-        &["check"],
-        &["check", "--format", "json"],
-        &["check", "--format", "github"],
+        &["list", "--check"],
+        &["list", "--check", "--format", "json"],
+        &["list", "--check", "--format", "github"],
         &["lint"],
     ] {
         let run = repo.run_forcing_colour(args);

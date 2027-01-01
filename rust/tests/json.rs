@@ -15,7 +15,7 @@ fn every_key_is_always_there() {
         "// TODO(ana, 2027-01-01): see https://example.com/1.\n// more\n\n// TODO:\n",
     );
 
-    let run = repo.run(&["check", "--today", TODAY, "--format", "json"]);
+    let run = repo.run(&["list", "--check", "--today", TODAY, "--format", "json"]);
 
     assert_eq!(run.code, 1, "{}", run.stderr);
     assert_eq!(

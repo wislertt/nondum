@@ -25,20 +25,29 @@ fn a_clean_folder_exits_0() {
 }
 
 #[test]
-fn wrong_syntax_is_an_error_at_its_line() {
+fn wrong_syntax_shows_its_level_message_place_and_the_totals() {
     let repo = Repo::new("lint-wrong");
     repo.file("src/a.rs", "fn main() {}\n// TODO fix this\n");
     repo.file("notes.md", "<!-- TODO.md lists the rest -->\n");
 
     let run = repo.run(&["lint"]);
 
+    let head = |title: &str| {
+        let left = format!("● error  TODO  {title}");
+        let space = 80 - left.chars().count();
+        format!("{left}{:>space$}\n", "syntax error")
+    };
     assert_eq!(run.code, 1, "{}", run.stderr);
     assert_eq!(
         run.stdout,
-        "notes.md:1: error: TODO: no `:` before the title\n\
-         src/a.rs:2: error: TODO: no `:` before the title\n\
-         \n\
-         2 errors, 0 warnings, 0 info. Files checked: 2.\n"
+        [
+            head(".md lists the rest"),
+            "         no `:` before the title\n         notes.md:1\n\n".to_string(),
+            head("fix this"),
+            "         no `:` before the title\n         src/a.rs:2\n\n".to_string(),
+            "2 errors, 0 warnings, 0 info. Files checked: 2.\n".to_string(),
+        ]
+        .concat()
     );
 }
 
@@ -50,7 +59,7 @@ fn a_lowered_syntax_level_only_warns() {
     let run = repo.run(&["lint", "--syntax", "warn"]);
 
     assert_eq!(run.code, 0, "{}", run.stderr);
-    assert!(run.stdout.starts_with("a.py:1: warn: "), "{}", run.stdout);
+    assert!(run.stdout.starts_with("● warn   TODO  "), "{}", run.stdout);
 }
 
 #[test]
