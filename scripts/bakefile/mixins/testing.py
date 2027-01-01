@@ -25,6 +25,10 @@ class CargoTestMixin(RustSpace):
 
 
 class RootPythonTestMixin(PythonSpace):
+    def _get_ci_report_files(self) -> set[str]:
+        # super() adds python/coverage.xml, which no test writes, so CI would fail on it
+        return {"coverage/cobertura.xml", "nodejs/coverage/lcov.info"}
+
     def _get_test_steps(self, **options: object) -> TestSteps:
         return (
             super()

@@ -12,34 +12,23 @@ hash = "sha256:f55f17a71a7a7f2ced4f4fbc65c7427e4ef158d160eea07f336e76b158f5cda4"
 
 [managed-content.".github/workflows/build.yml"]
 template = "bakelib.spaces.github_actions:build.yml"
-hash = "sha256:89c8754d8c550f22ba84f710b9e860a8fe7f241159a7a674e04f34acdf39afbe"
+hash = "sha256:610b4c64b44d8838003e5e4d0c1ee86de3df0aa492d354e03ee9512ae29ae8fd"
 
 [managed-content.".github/workflows/cd.yml"]
 template = "bakelib.spaces.github_actions:cd.yml"
-hash = "sha256:f1ede2bec8cd398d2ef488a4516325b90040345209922362138cfc72c4f2a41d"
-editable.pin_create_version_prefix_tags_wislertt_zerv = "774110f8337166058e7a917473d37eb64404ceee # v1.0.10"
-editable.pin_semantic_release_wislertt_zerv = "774110f8337166058e7a917473d37eb64404ceee # v1.0.10"
-editable.pin_zerv_versioning_wislertt_zerv = "774110f8337166058e7a917473d37eb64404ceee # v1.0.10"
+hash = "sha256:5987f58ace0136b9494c26f517142c2d0e253fb65323d109b75f59f74244dc8f"
 
 [managed-content.".github/workflows/ci.yml"]
 template = "bakelib.spaces.github_actions:ci.yml"
-hash = "sha256:4977a473d556e0621bc55c3ef85f5f02fcd4b9bfcf2997f05168a0b60c561451"
-editable.deploy_without_env = "    deploy-crates-dry-run:\n        name: deploy-crates-dry-run\n        needs: [zerv-versioning, check-pre-release]\n        if: ${{ needs.check-pre-release.outputs.is_valid != 'true' }}\n        permissions:\n            contents: read\n        uses: $/.github/workflows/deploy-crates.yml\n        with:\n            version: ${{ fromJson(needs.zerv-versioning.outputs.versions).semver }}\n            dry_run: true\n"
-editable.pin_check_pre_release_wislertt_zerv = "774110f8337166058e7a917473d37eb64404ceee # v1.0.10"
-editable.pin_tag_pre_release_wislertt_zerv = "774110f8337166058e7a917473d37eb64404ceee # v1.0.10"
-editable.pin_zerv_versioning_wislertt_zerv = "774110f8337166058e7a917473d37eb64404ceee # v1.0.10"
-
-[managed-content.".github/workflows/deploy-crates.yml"]
-template = "bakelib.spaces.github_actions:deploy-crates.yml"
-hash = "sha256:c73abe644642bb24a0aa12ae82b17faec4088243ca9d7f8dd4eec27bb78c88d4"
-
-[managed-content.".github/workflows/deploy-npm.yml"]
-template = "bakelib.spaces.github_actions:deploy-npm.yml"
-hash = "sha256:ffa7745ed4e28161a9f9a4be22b49f220e308ee243d39ad99f89d001bbc653c4"
+hash = "sha256:685fb744c0c5e2133728a01619fafb9fa08c0c1700415756ddeb37537a72bf6c"
 
 [managed-content.".github/workflows/lint.yml"]
 template = "bakelib.spaces.github_actions:lint.yml"
-hash = "sha256:bdd8ce7a514ed14b73f3989559b512e70e342a16816d468103beb1d9434800ea"
+hash = "sha256:b89109e822fc10e83cf601462fbd24752f957d12d588365c3028884527433aff"
+
+[managed-content.".github/workflows/report.yml"]
+template = "bakelib.spaces.github_actions:report.yml"
+hash = "sha256:a1f8934854b75bf9b08e10e2c684f3d3a0fd600192f5c9e84ab279a228305ef9"
 
 [managed-content.".github/workflows/security.yml"]
 template = "bakelib.spaces.github_actions:security.yml"
@@ -51,7 +40,7 @@ hash = "sha256:9377b70f41d3f50a82aff94246f213aa475e82233180c08469f42c356b08737b"
 
 [managed-content.".github/workflows/test.yml"]
 template = "bakelib.spaces.github_actions:test.yml"
-hash = "sha256:d35dff9662ec489424cec6ea0ca8e8c5172ba88d027ddcf0627f42816342a8e3"
+hash = "sha256:4df36291128a810dbadf660d9ee1d7dcc065117d9bbdc6ccfd4d069b08b17327"
 
 [managed-content.".gitignore"]
 template = "bakelib.spaces.base:gitignore"
@@ -100,7 +89,7 @@ editable.body = "- Keep the CLI the only interface, with no library API for Rust
 
 [managed-content."CONTRIBUTING.md"]
 template = "bakelib.factories:contributing.md"
-hash = "sha256:08908748edba9529d776323b60cd29a09fd54e25759e1deef0bd8fe07114bb23"
+hash = "sha256:65b39f29a6ae2f5bbf9fbcc36485bebed6092b4f9f7879cbd63cc1acaf6e651b"
 editable.repo = "- Run the program from source: `cargo run -- --version`.\n- `bake test` runs every test of the crate, of the npm package (`nodejs/`) and of the release tooling (`tests/`), as CI does. It writes coverage to `coverage/cobertura.xml` and `nodejs/coverage/lcov.info`, which CI uploads to Codecov and SonarQube Cloud.\n- Read `docs/reference/npm.md` before changing `nodejs/` or how npm gets its packages.\n"
 
 [managed-content."GLOSSARY-MAP.md"]
@@ -137,7 +126,7 @@ hash = "sha256:1d7cb7ab244a1f73bd4d8a1478e85658d87ae7d6ea8bb2517994c17711684b1f"
 
 [managed-content."docs/agents/steering.md"]
 template = "bakelib.factories:steering.md"
-hash = "sha256:e46822c715ed8a5b8404453aad296b2cf3a99bc67c389f524146267d90e63c22"
+hash = "sha256:97419583221d1bbc31ef887c6be954280d4d259e347ee7b41d1c732cf5031afc"
 
 [managed-content."docs/agents/triage-labels.md"]
 template = "bakelib.factories.tracker:local-markdown-triage-labels.md"

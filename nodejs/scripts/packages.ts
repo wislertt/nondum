@@ -1,4 +1,12 @@
-import { chmodSync, copyFileSync, cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import {
+    chmodSync,
+    copyFileSync,
+    cpSync,
+    existsSync,
+    mkdirSync,
+    readFileSync,
+    writeFileSync,
+} from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { parseArgs } from "node:util"
@@ -20,6 +28,10 @@ function writePackage(dir: string, manifest: Record<string, unknown>): void {
     copyFileSync(join(REPO_ROOT, "LICENSE"), join(dir, "LICENSE"))
 }
 
+function programIn(binaries: string, { os, rustTarget }: PlatformTarget): string {
+    return join(binaries, `nondum-${rustTarget}${os === "win32" ? ".exe" : ""}`)
+}
+
 function writePlatformPackage(
     target: PlatformTarget,
     { license, repository }: Record<string, unknown>,
@@ -39,8 +51,7 @@ function writePlatformPackage(
         preferUnplugged: true,
     })
     const binary = join(dir, target.binary)
-    const suffix = target.os === "win32" ? ".exe" : ""
-    copyFileSync(join(binaries, `nondum-${target.rustTarget}${suffix}`), binary)
+    copyFileSync(programIn(binaries, target), binary)
     chmodSync(binary, 0o755)
 }
 
@@ -65,7 +76,11 @@ const manifest = JSON.parse(readFileSync(join(PACKAGE_DIR, "package.json"), "utf
     string,
     unknown
 >
-for (const target of PLATFORM_TARGETS) {
+const targets = PLATFORM_TARGETS.filter((target) => existsSync(programIn(binaries, target)))
+if (targets.length === 0) {
+    throw new Error(`no program of a known platform in ${binaries}`)
+}
+for (const target of targets) {
     writePlatformPackage(target, manifest, release)
 }
 writeMainPackage(manifest, release)

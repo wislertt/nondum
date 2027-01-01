@@ -77,11 +77,9 @@ jobs:
             - name: install-nightly-toolchain
               run: rustup toolchain install nightly --component rustfmt --component clippy
 
-            - name: run-pre-commit
-              run: SKIP=lint pre-commit run --all-files
-
             - name: run-lint
               env:
+                  # without it, arbitre's online checks can hit GitHub's rate limit and fail
                   GITHUB_TOKEN: ${{ github.token }}
               run: bake lint --all-tiers
 
