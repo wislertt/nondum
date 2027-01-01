@@ -30,8 +30,8 @@ pub struct Found {
 pub enum Group {
     Overdue,
     Ready,
-    Unscheduled,
     Deferred,
+    Unscheduled,
 }
 
 impl Group {

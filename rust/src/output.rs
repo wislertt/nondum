@@ -1,5 +1,7 @@
+use std::collections::BTreeMap;
 use std::ffi::OsStr;
 
+use clap::ValueEnum;
 use jiff::civil::Date;
 use serde::Serialize;
 
@@ -10,15 +12,14 @@ use crate::report::{Found, Group, Problem, Report};
 // GitHub refuses an issue body over 65536 characters.
 const ISSUE_LIMIT: usize = 60_000;
 const TITLE_LIMIT: usize = 200;
-// Between the longest details and the column of places.
-const GAP: usize = 6;
-
 const BOLD: &str = "1";
 const DIM: &str = "2";
-const RED: &str = "31";
-const YELLOW: &str = "33";
-const BLUE: &str = "34";
-const GREY: &str = "90";
+const RED: &str = "1;31";
+const YELLOW: &str = "1;33";
+const BLUE: &str = "1;34";
+const GREEN: &str = "1;32";
+const MAGENTA: &str = "1;35";
+const CYAN: &str = "36";
 
 #[derive(Clone, Copy)]
 pub struct Colour(bool);
@@ -38,127 +39,228 @@ impl Colour {
     }
 
     pub fn level(self, level: Level) -> String {
-        let code = match level {
-            Level::Error => RED,
-            Level::Warn => YELLOW,
-            Level::Info => BLUE,
-        };
-        self.paint(code, level.name())
+        self.paint(level_code(level), level.name())
     }
 }
 
 pub fn problems_text(report: &Report, problems: &[&Problem], colour: Colour) -> String {
     let mut text = String::new();
     for problem in problems {
+        let place = format!("{}:{}", plain(&problem.path), problem.line);
+        let message = plain(&problem.message);
+        // A message starts with its marker word and a colon.
+        let message = match message.split_once(':') {
+            Some((word, rest)) => format!("{}:{rest}", colour.paint(BOLD, word)),
+            None => message,
+        };
         text.push_str(&format!(
-            "{}:{}: {}: {}\n",
-            plain(&problem.path),
-            problem.line,
+            "{}: {}: {message}\n",
+            colour.paint(BOLD, &place),
             colour.level(problem.level),
-            plain(&problem.message),
         ));
     }
-    if !problems.is_empty() {
+    let total = if problems.is_empty() {
+        colour.paint(GREEN, "No problems.")
+    } else {
         text.push('\n');
-    }
-    let count = |level| problems.iter().filter(|p| p.level == level).count();
-    let errors = count(Level::Error);
-    let warnings = count(Level::Warn);
-    text.push_str(&format!(
-        "{errors} error{}, {warnings} warning{}, {} info. {}\n",
-        plural(errors),
-        plural(warnings),
-        count(Level::Info),
-        files(report),
-    ));
+        let count = |level: Level, name: &str| {
+            let count = problems.iter().filter(|p| p.level == level).count();
+            let ending = match level {
+                Level::Info => "",
+                _ => plural(count),
+            };
+            let code = if count > 0 { level_code(level) } else { DIM };
+            colour.paint(code, &format!("{count} {name}{ending}"))
+        };
+        format!(
+            "{}, {}, {}.",
+            count(Level::Error, "error"),
+            count(Level::Warn, "warning"),
+            count(Level::Info, "info"),
+        )
+    };
+    text.push_str(&format!("{total} {}\n", colour.paint(DIM, &files(report))));
     text
 }
 
-pub fn list_text(report: &Report, found: &[&Found], colour: Colour) -> String {
-    let group_of = |one: &Found| Group::of(&one.marker, report.today);
-    let rows: Vec<String> = found
-        .iter()
-        .map(|one| details(&one.marker, report.today))
-        .collect();
-    let width = rows
-        .iter()
-        .map(|row| row.chars().count())
-        .max()
-        .unwrap_or(0)
-        + GAP;
-    let mut text = String::new();
-    let mut last = None;
-    for (one, row) in found.iter().zip(&rows) {
-        let group = group_of(one);
-        if last != Some(group) {
-            if last.is_some() {
-                text.push('\n');
-            }
-            last = Some(group);
-            let count = found
-                .iter()
-                .filter(|other| group_of(other) == group)
-                .count();
-            let code = match group {
-                Group::Overdue => RED,
-                Group::Ready => YELLOW,
-                Group::Unscheduled => GREY,
-                Group::Deferred => BLUE,
-            };
-            let heading = format!("{} ({count})", group.heading());
-            text.push_str(&format!("{}\n", colour.paint(code, &heading)));
+fn level_code(level: Level) -> &'static str {
+    match level {
+        Level::Error => RED,
+        Level::Warn => YELLOW,
+        Level::Info => BLUE,
+    }
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub enum GroupBy {
+    Status,
+    Marker,
+    Owner,
+    File,
+}
+
+impl GroupBy {
+    fn key<'a>(self, row: &Row<'a>) -> Key<'a> {
+        let one = row.one;
+        match self {
+            Self::Status => Key::State(row.group),
+            Self::Marker => Key::Name(&one.marker.word),
+            Self::Owner => one.marker.owner.as_deref().map_or(Key::NoOwner, Key::Name),
+            Self::File => Key::Name(&one.path),
         }
-        let title = match one.marker.title.as_str() {
-            "" => "(no title)".to_string(),
-            title => plain(title),
+    }
+}
+
+// The order of the variants is the order the groups stand in.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum Key<'a> {
+    State(Group),
+    Name(&'a str),
+    NoOwner,
+}
+
+impl Key<'_> {
+    fn heading(&self, count: usize, colour: Colour) -> String {
+        let (code, name) = match *self {
+            // Dim does not combine with bold, so this heading is only bold.
+            Self::State(group @ Group::Unscheduled) => (BOLD, group.heading().to_string()),
+            Self::State(group) => (state_code(group), group.heading().to_string()),
+            Self::Name(name) => (BOLD, plain(name)),
+            Self::NoOwner => (BOLD, "No owner".to_string()),
         };
-        let place = format!("{}:{}", plain(&one.path), one.marker.line);
-        text.push_str(&format!(
-            "  {}\n    {}\n",
-            colour.paint(BOLD, &title),
-            colour.paint(DIM, &format!("{row:width$}{place}")),
-        ));
-        for problem in &one.syntax {
+        colour.paint(code, &format!("{name} ({count})"))
+    }
+}
+
+pub fn list_text(
+    report: &Report,
+    found: &[&Found],
+    group_by: Option<GroupBy>,
+    colour: Colour,
+) -> String {
+    let rows: Vec<Row> = found
+        .iter()
+        .map(|one| Row::new(one, report.today))
+        .collect();
+    let widths: [usize; 3] = std::array::from_fn(|column| {
+        let lengths = rows.iter().map(|row| row.columns[column].chars().count());
+        lengths.max().unwrap_or(0)
+    });
+    let lines = |row: &Row| row.lines(widths, colour);
+    let mut text = match group_by {
+        None => rows.iter().map(lines).collect::<String>(),
+        Some(by) => {
+            let mut groups: BTreeMap<Key, Vec<&Row>> = BTreeMap::new();
+            for row in &rows {
+                groups.entry(by.key(row)).or_default().push(row);
+            }
+            let blocks: Vec<String> = groups
+                .into_iter()
+                .map(|(key, rows)| {
+                    let heading = key.heading(rows.len(), colour);
+                    let body: String = rows.into_iter().map(lines).collect();
+                    format!("{heading}\n{body}")
+                })
+                .collect();
+            blocks.join("\n")
+        }
+    };
+    if !rows.is_empty() {
+        text.push('\n');
+    }
+    let total = format!("{} marker{}", rows.len(), plural(rows.len()));
+    text.push_str(&colour.paint(BOLD, &total));
+    let counts: Vec<String> = [
+        Group::Overdue,
+        Group::Ready,
+        Group::Deferred,
+        Group::Unscheduled,
+    ]
+    .into_iter()
+    .filter_map(|group| {
+        let count = rows.iter().filter(|row| row.group == group).count();
+        let words = format!("{count} {}", group.heading().to_lowercase());
+        (count > 0).then(|| colour.paint(state_code(group), &words))
+    })
+    .collect();
+    if !counts.is_empty() {
+        text.push_str(&format!(": {}", counts.join(", ")));
+    }
+    text.push_str(&format!(". {}\n", colour.paint(DIM, &files(report))));
+    text
+}
+
+struct Row<'a> {
+    one: &'a Found,
+    group: Group,
+    columns: [String; 3],
+}
+
+impl<'a> Row<'a> {
+    fn new(one: &'a Found, today: Date) -> Self {
+        Self {
+            one,
+            group: Group::of(&one.marker, today),
+            columns: [
+                format!("{}:{}", plain(&one.path), one.marker.line),
+                timing(&one.marker, today),
+                one.marker.word.clone(),
+            ],
+        }
+    }
+
+    fn lines(&self, widths: [usize; 3], colour: Colour) -> String {
+        let codes = [BOLD, state_code(self.group), MAGENTA];
+        let mut text = String::new();
+        for ((column, width), code) in self.columns.iter().zip(widths).zip(codes) {
+            text.push_str(&colour.paint(code, &format!("{column:width$}")));
+            text.push_str("  ");
+        }
+        match self.one.marker.title.as_str() {
+            "" => text.push_str("(no title)"),
+            title => text.push_str(&plain(title)),
+        }
+        if let Some(owner) = &self.one.marker.owner {
+            text.push_str(&format!("  {}", colour.paint(CYAN, owner)));
+        }
+        text.push('\n');
+        for problem in &self.one.syntax {
             text.push_str(&format!(
-                "    {}: {}\n",
+                "  {}: {}\n",
                 colour.level(problem.level),
                 plain(&problem.message)
             ));
         }
+        text
     }
-    if !found.is_empty() {
-        text.push('\n');
-    }
-    text.push_str(&format!(
-        "{} marker{}. {}\n",
-        found.len(),
-        plural(found.len()),
-        files(report),
-    ));
-    text
 }
 
-// The word, the owner and what the date says today.
-fn details(marker: &Marker, today: Date) -> String {
+fn state_code(group: Group) -> &'static str {
+    match group {
+        Group::Overdue => RED,
+        Group::Ready => YELLOW,
+        Group::Deferred => BLUE,
+        Group::Unscheduled => DIM,
+    }
+}
+
+fn timing(marker: &Marker, today: Date) -> String {
     let timing = match marker.state(today) {
-        State::Overdue => marker
-            .due
-            .map(|due| format!("{} late, due {due}", days(due, today))),
+        State::Overdue => marker.due.map(|due| format!("{} late", days(due, today))),
         State::Ready => match marker.due {
-            Some(due) if due == today => Some(format!("due today, {due}")),
-            Some(due) => Some(format!("due in {}, {due}", days(today, due))),
-            None => marker.remind_on.map(|day| format!("ready since {day}")),
+            Some(due) if due == today => Some("due today".to_string()),
+            Some(due) => Some(format!("{} left", days(today, due))),
+            None => marker.remind_on.map(|day| match day == today {
+                true => "ready today".to_string(),
+                false => format!("ready for {}", days(day, today)),
+            }),
         },
         State::Deferred => marker
             .remind_on
-            .map(|day| format!("ready in {}, {day}", days(today, day))),
+            .map(|day| format!("in {}", days(today, day))),
         State::Unscheduled => None,
     };
-    [Some(marker.word.clone()), marker.owner.clone(), timing]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>()
-        .join("  ")
+    timing.unwrap_or_else(|| "unscheduled".to_string())
 }
 
 fn days(from: Date, to: Date) -> String {

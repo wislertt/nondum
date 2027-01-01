@@ -12,7 +12,7 @@ const CODE: &str = "\
 ";
 
 #[test]
-fn groups_come_overdue_ready_unscheduled_deferred_each_by_date() {
+fn one_line_each_overdue_ready_deferred_unscheduled_each_by_date() {
     let repo = Repo::new("list-order");
     repo.file("a.rs", CODE);
 
@@ -21,28 +21,15 @@ fn groups_come_overdue_ready_unscheduled_deferred_each_by_date() {
     assert_eq!(run.code, 0, "{}", run.stderr);
     assert_eq!(
         run.stdout,
-        "Overdue (1)\n  \
-           long overdue\n    \
-             HACK  ana  45 days late, due 2027-01-15      a.rs:5\n\
+        "a.rs:5  45 days late  HACK  long overdue  ana\n\
+         a.rs:3  5 days left   TODO  started lately  bo\n\
+         a.rs:4  in 31 days    TODO  sooner\n\
+         a.rs:2  in 61 days    TODO  later  ana\n\
+         a.rs:1  unscheduled   TODO  no date\n\
+         a.rs:6  unscheduled   TODO  wrong\n  \
+           error: TODO: no `:` before the title\n\
          \n\
-         Ready (1)\n  \
-           started lately\n    \
-             TODO  bo  due in 5 days, 2027-03-06          a.rs:3\n\
-         \n\
-         Unscheduled (2)\n  \
-           no date\n    \
-             TODO                                         a.rs:1\n  \
-           wrong\n    \
-             TODO                                         a.rs:6\n    \
-             error: TODO: no `:` before the title\n\
-         \n\
-         Deferred (2)\n  \
-           sooner\n    \
-             TODO  ready in 31 days, 2027-04-01           a.rs:4\n  \
-           later\n    \
-             TODO  ana  ready in 61 days, 2027-05-01      a.rs:2\n\
-         \n\
-         6 markers. Files checked: 1.\n"
+         6 markers: 1 overdue, 1 ready, 2 deferred, 2 unscheduled. Files checked: 1.\n"
     );
 }
 
@@ -59,22 +46,44 @@ fn days_read_well_at_zero_and_one_and_without_a_due_date() {
          // TODO(due=2027-03-01): b\n\
          // TODO(due=2027-03-02): c\n\
          // TODO(2027-03-02): d\n\
-         // SOMEDAY(2027-02-20): e\n\
+         // SOMEDAY(2027-02-28): e\n\
+         // SOMEDAY(2027-03-01): f\n\
          // TODO:\n",
     );
 
     let run = repo.run(&["list", "--today", TODAY]);
 
-    for wanted in [
-        "TODO  1 day late, due 2027-02-28 ",
-        "TODO  due today, 2027-03-01 ",
-        "TODO  due in 1 day, 2027-03-02 ",
-        "TODO  ready in 1 day, 2027-03-02 ",
-        "SOMEDAY  ready since 2027-02-20 ",
-        "  (no title)\n",
-    ] {
-        assert!(run.stdout.contains(wanted), "{wanted}: {}", run.stdout);
-    }
+    assert_eq!(
+        run.stdout,
+        "a.rs:1  1 day late       TODO     a\n\
+         a.rs:2  due today        TODO     b\n\
+         a.rs:3  1 day left       TODO     c\n\
+         a.rs:5  ready for 1 day  SOMEDAY  e\n\
+         a.rs:6  ready today      SOMEDAY  f\n\
+         a.rs:4  in 1 day         TODO     d\n\
+         a.rs:7  unscheduled      TODO     (no title)\n  \
+           error: TODO: the title is missing\n\
+         \n\
+         7 markers: 1 overdue, 4 ready, 1 deferred, 1 unscheduled. Files checked: 2.\n"
+    );
+}
+
+#[test]
+fn a_state_with_no_marker_is_left_out_of_the_last_line() {
+    let repo = Repo::new("list-counts");
+    repo.file("a.rs", "// TODO: one\n");
+
+    let run = repo.run(&["list"]);
+
+    assert!(
+        run.stdout
+            .ends_with("\n1 marker: 1 unscheduled. Files checked: 1.\n"),
+        "{}",
+        run.stdout
+    );
+
+    repo.file("a.rs", "fn main() {}\n");
+    assert_eq!(repo.run(&["list"]).stdout, "0 markers. Files checked: 1.\n");
 }
 
 #[test]
@@ -86,7 +95,7 @@ fn filters_narrow_the_list() {
         assert_eq!(run.code, 0, "{}", run.stderr);
         run.stdout
             .lines()
-            .filter(|line| line.contains("  a.rs:"))
+            .filter(|line| line.starts_with("a.rs:"))
             .count()
     };
 
@@ -108,14 +117,15 @@ fn several_paths_may_be_several_repos() {
 
     let run = repo.run(&["list", "one", "two"]);
 
-    let places: Vec<String> = run
-        .stdout
-        .lines()
-        .filter(|line| line.starts_with("    "))
-        .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "))
-        .collect();
-    assert_eq!(places, ["NOTE one/a.rs:1", "TODO two/b.rs:2"]);
-    assert!(run.stdout.contains("2 markers."), "{}", run.stdout);
+    assert!(
+        run.stdout.starts_with(
+            "one/a.rs:1  unscheduled  NOTE  theirs\n\
+             two/b.rs:2  unscheduled  TODO  theirs\n"
+        ),
+        "{}",
+        run.stdout
+    );
+    assert!(run.stdout.contains("2 markers:"), "{}", run.stdout);
 }
 
 #[test]
@@ -155,4 +165,114 @@ fn a_terminal_escape_in_a_title_is_not_printed() {
 
     assert!(!run.stdout.contains(['\u{1b}', '\r']), "{:?}", run.stdout);
     assert!(run.stdout.contains("done"), "{:?}", run.stdout);
+}
+
+const GROUPED: &str = "\
+// TODO(2027-04-01): sooner
+// HACK(bo, 2027-01-01): long overdue
+// TODO wrong
+";
+
+fn grouped(by: &str) -> String {
+    let repo = Repo::new(&format!("list-by-{by}"));
+    repo.file("b.rs", GROUPED)
+        .file("a.rs", "// TODO(ana, 2027-02-20): started lately\n");
+    let run = repo.run(&["list", "--today", TODAY, "--group-by", by]);
+    assert_eq!(run.code, 0, "{}", run.stderr);
+    run.stdout
+}
+
+const TOTAL: &str = "4 markers: 1 overdue, 1 ready, 1 deferred, 1 unscheduled. Files checked: 2.\n";
+
+#[test]
+fn groups_by_status_stand_in_the_order_of_the_states() {
+    assert_eq!(
+        grouped("status"),
+        format!(
+            "Overdue (1)\n\
+             b.rs:2  45 days late  HACK  long overdue  bo\n\
+             \n\
+             Ready (1)\n\
+             a.rs:1  5 days left   TODO  started lately  ana\n\
+             \n\
+             Deferred (1)\n\
+             b.rs:1  in 31 days    TODO  sooner\n\
+             \n\
+             Unscheduled (1)\n\
+             b.rs:3  unscheduled   TODO  wrong\n  \
+               error: TODO: no `:` before the title\n\
+             \n\
+             {TOTAL}"
+        )
+    );
+}
+
+#[test]
+fn groups_by_marker_stand_by_name_with_one_padding_over_all() {
+    assert_eq!(
+        grouped("marker"),
+        format!(
+            "HACK (1)\n\
+             b.rs:2  45 days late  HACK  long overdue  bo\n\
+             \n\
+             TODO (3)\n\
+             a.rs:1  5 days left   TODO  started lately  ana\n\
+             b.rs:1  in 31 days    TODO  sooner\n\
+             b.rs:3  unscheduled   TODO  wrong\n  \
+               error: TODO: no `:` before the title\n\
+             \n\
+             {TOTAL}"
+        )
+    );
+}
+
+#[test]
+fn groups_by_owner_put_markers_without_one_last() {
+    assert_eq!(
+        grouped("owner"),
+        format!(
+            "ana (1)\n\
+             a.rs:1  5 days left   TODO  started lately  ana\n\
+             \n\
+             bo (1)\n\
+             b.rs:2  45 days late  HACK  long overdue  bo\n\
+             \n\
+             No owner (2)\n\
+             b.rs:1  in 31 days    TODO  sooner\n\
+             b.rs:3  unscheduled   TODO  wrong\n  \
+               error: TODO: no `:` before the title\n\
+             \n\
+             {TOTAL}"
+        )
+    );
+}
+
+#[test]
+fn groups_by_file_stand_by_path() {
+    assert_eq!(
+        grouped("file"),
+        format!(
+            "a.rs (1)\n\
+             a.rs:1  5 days left   TODO  started lately  ana\n\
+             \n\
+             b.rs (3)\n\
+             b.rs:2  45 days late  HACK  long overdue  bo\n\
+             b.rs:1  in 31 days    TODO  sooner\n\
+             b.rs:3  unscheduled   TODO  wrong\n  \
+               error: TODO: no `:` before the title\n\
+             \n\
+             {TOTAL}"
+        )
+    );
+}
+
+#[test]
+fn json_has_no_groups() {
+    let repo = Repo::new("list-by-json");
+
+    let run = repo.run(&["list", "--group-by", "file", "--format", "json"]);
+
+    assert_eq!(run.code, 2);
+    assert_eq!(run.stdout, "");
+    assert!(run.stderr.contains("--group-by"), "{}", run.stderr);
 }

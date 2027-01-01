@@ -15,7 +15,7 @@ mod report;
 mod scanner;
 
 use config::{DEFAULT_OVERDUE, DEFAULT_READY, DEFAULT_SYNTAX, DEFAULT_UNSCHEDULED, Level, Levels};
-use output::Colour;
+use output::{Colour, GroupBy};
 use report::{Found, Group, Problem, Report};
 
 // The colours uv gives its help.
@@ -55,7 +55,7 @@ enum Command {
         #[arg(long, value_enum, help = level_help("a due date that is over", DEFAULT_OVERDUE))]
         overdue: Option<Level>,
     },
-    /// List every marker: overdue, ready, unscheduled, then deferred.
+    /// List every marker: overdue, ready, deferred, then unscheduled.
     List {
         #[command(flatten)]
         common: Common,
@@ -70,6 +70,9 @@ enum Command {
         /// Only overdue and ready markers.
         #[arg(long)]
         due: bool,
+        /// Put the markers under headings; not with `--format json`.
+        #[arg(long, value_enum)]
+        group_by: Option<GroupBy>,
     },
 }
 
@@ -215,7 +218,11 @@ fn run(command: Command) -> Result<(String, ExitCode), String> {
             marker,
             owner,
             due,
+            group_by,
         } => {
+            if group_by.is_some() && matches!(format, Format::Json) {
+                return Err("--group-by cannot be used with --format json".to_string());
+            }
             let report = read(&common, Levels::default())?;
             let mut found: Vec<&Found> = report
                 .found
@@ -240,7 +247,10 @@ fn run(command: Command) -> Result<(String, ExitCode), String> {
                 (group, one.marker.remind_on)
             });
             let output = match format {
-                Format::Text => output::list_text(&report, &found, colour(&std::io::stdout())),
+                Format::Text => {
+                    let colour = colour(&std::io::stdout());
+                    output::list_text(&report, &found, group_by, colour)
+                }
                 Format::Json => {
                     let problems: Vec<&Problem> =
                         found.iter().flat_map(|one| &one.syntax).collect();

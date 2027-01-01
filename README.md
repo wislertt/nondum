@@ -40,6 +40,8 @@ body line
 
 ## Commands
 
+In a terminal the output of `list`, `lint` and `check` has colour. A pipe, a file, `json` and `github` get none, and `NO_COLOR` turns it off. The help has colour too.
+
 Each command takes files and folders, and reads the current folder when you name none. `--today 2027-03-01` sets another day than the computer's. The examples below run on this folder, which also has a `LICENSE`:
 
 `src/app.rs`:
@@ -87,6 +89,8 @@ src/setup.py:1: error: TODO: no `:` before the title
 1 error, 0 warnings, 0 info. Files checked: 3. Skipped, unknown type: 1.
 ```
 
+With nothing found, the last line reads `No problems.` and the count of files.
+
 ### check: the dates and the syntax
 
 ```console
@@ -115,37 +119,44 @@ A marker is ready from its defer date on. It is overdue only from the day after 
 
 ### list: every marker
 
-The markers come in four groups, and an empty group is left out:
+Each marker is one line: its place, what its date says today, the marker word, the title and the owner. A syntax error stands below its marker.
+
+The markers come by state:
 
 1. **Overdue**: the due date is over.
 2. **Ready**: the defer date has come, and the due date is not over.
-3. **Unscheduled**: no date.
-4. **Deferred**: the defer date has not come.
-
-In a terminal the output has colour. A pipe, a file, `json` and `github` get none, and `NO_COLOR` turns it off. `check` and `lint` colour the level of each finding in the same way. The help has colour too.
+3. **Deferred**: the defer date has not come.
+4. **Unscheduled**: no date.
 
 ```console
 $ nondum list --today 2027-03-01
-Overdue (1)
-  drop the old flag
-    TODO  ana  45 days late, due 2027-01-15      src/app.rs:1
+src/app.rs:1    45 days late  TODO     drop the old flag  ana
+src/app.rs:4    10 days left  WAITING  the upstream fix
+src/setup.py:2  in 31 days    TODO     bump the version
+src/app.rs:7    unscheduled   SOMEDAY  a faster parser
+src/setup.py:1  unscheduled   TODO     remove this
+  error: TODO: no `:` before the title
 
-Ready (1)
-  the upstream fix
-    WAITING  due in 10 days, 2027-03-11          src/app.rs:4
+5 markers: 1 overdue, 1 ready, 1 deferred, 2 unscheduled. Files checked: 3. Skipped, unknown type: 1.
+```
 
-Unscheduled (2)
-  a faster parser
-    SOMEDAY                                      src/app.rs:7
-  remove this
-    TODO                                         src/setup.py:1
-    error: TODO: no `:` before the title
+The dates themselves are in `--format json`.
 
-Deferred (1)
-  bump the version
-    TODO  ready in 31 days, 2027-04-01           src/setup.py:2
+`--group-by` puts the same lines under headings, by `status`, `marker`, `owner` or `file`. Status headings stand in the order above, and the others by name, with `No owner` last. It does not go with `--format json`.
 
-5 markers. Files checked: 3. Skipped, unknown type: 1.
+```console
+$ nondum list --today 2027-03-01 --group-by owner
+ana (1)
+src/app.rs:1    45 days late  TODO     drop the old flag  ana
+
+No owner (4)
+src/app.rs:4    10 days left  WAITING  the upstream fix
+src/setup.py:2  in 31 days    TODO     bump the version
+src/app.rs:7    unscheduled   SOMEDAY  a faster parser
+src/setup.py:1  unscheduled   TODO     remove this
+  error: TODO: no `:` before the title
+
+5 markers: 1 overdue, 1 ready, 1 deferred, 2 unscheduled. Files checked: 3. Skipped, unknown type: 1.
 ```
 
 `--due` keeps the overdue and the ready markers. `--marker TODO` and `--owner ana` keep one word or one owner, and each may be given more than once.

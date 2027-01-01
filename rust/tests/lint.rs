@@ -21,10 +21,7 @@ fn a_clean_folder_exits_0() {
     let run = repo.run(&["lint"]);
 
     assert_eq!(run.code, 0, "{}", run.stderr);
-    assert_eq!(
-        run.stdout,
-        "0 errors, 0 warnings, 0 info. Files checked: 1.\n"
-    );
+    assert_eq!(run.stdout, "No problems. Files checked: 1.\n");
 }
 
 #[test]

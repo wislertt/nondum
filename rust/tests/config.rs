@@ -190,9 +190,9 @@ fn a_language_of_your_own_is_read() {
 
     let run = repo.run(&["list"]);
 
-    assert!(run.stdout.contains("a.lisp:1\n"), "{}", run.stdout);
-    assert!(run.stdout.contains("a.lisp:3\n"), "{}", run.stdout);
-    assert!(run.stdout.contains("2 markers."), "{}", run.stdout);
+    assert!(run.stdout.contains("a.lisp:1  "), "{}", run.stdout);
+    assert!(run.stdout.contains("a.lisp:3  "), "{}", run.stdout);
+    assert!(run.stdout.contains("2 markers:"), "{}", run.stdout);
 }
 
 #[test]

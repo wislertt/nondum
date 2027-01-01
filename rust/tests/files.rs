@@ -62,7 +62,7 @@ fn files_of_an_unknown_type_are_counted() {
 
     assert_eq!(
         run.stdout,
-        "0 errors, 0 warnings, 0 info. Files checked: 1. Skipped, unknown type: 2.\n"
+        "No problems. Files checked: 1. Skipped, unknown type: 2.\n"
     );
 }
 
