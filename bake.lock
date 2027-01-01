@@ -16,12 +16,18 @@ hash = "sha256:89c8754d8c550f22ba84f710b9e860a8fe7f241159a7a674e04f34acdf39afbe"
 
 [managed-content.".github/workflows/cd.yml"]
 template = "bakelib.spaces.github_actions:cd.yml"
-hash = "sha256:21654aea12af517b060924094109062c3de205612dac67a00bf545e5431fcb14"
+hash = "sha256:f1ede2bec8cd398d2ef488a4516325b90040345209922362138cfc72c4f2a41d"
+editable.pin_create_version_prefix_tags_wislertt_zerv = "774110f8337166058e7a917473d37eb64404ceee # v1.0.10"
+editable.pin_semantic_release_wislertt_zerv = "774110f8337166058e7a917473d37eb64404ceee # v1.0.10"
+editable.pin_zerv_versioning_wislertt_zerv = "774110f8337166058e7a917473d37eb64404ceee # v1.0.10"
 
 [managed-content.".github/workflows/ci.yml"]
 template = "bakelib.spaces.github_actions:ci.yml"
-hash = "sha256:bf1659a4ebf29c549034a77ca6d3cd517da9589655aabd044f4b3e0b2c30353a"
+hash = "sha256:4977a473d556e0621bc55c3ef85f5f02fcd4b9bfcf2997f05168a0b60c561451"
 editable.deploy_without_env = "    deploy-crates-dry-run:\n        name: deploy-crates-dry-run\n        needs: [zerv-versioning, check-pre-release]\n        if: ${{ needs.check-pre-release.outputs.is_valid != 'true' }}\n        permissions:\n            contents: read\n        uses: $/.github/workflows/deploy-crates.yml\n        with:\n            version: ${{ fromJson(needs.zerv-versioning.outputs.versions).semver }}\n            dry_run: true\n"
+editable.pin_check_pre_release_wislertt_zerv = "774110f8337166058e7a917473d37eb64404ceee # v1.0.10"
+editable.pin_tag_pre_release_wislertt_zerv = "774110f8337166058e7a917473d37eb64404ceee # v1.0.10"
+editable.pin_zerv_versioning_wislertt_zerv = "774110f8337166058e7a917473d37eb64404ceee # v1.0.10"
 
 [managed-content.".github/workflows/deploy-crates.yml"]
 template = "bakelib.spaces.github_actions:deploy-crates.yml"
