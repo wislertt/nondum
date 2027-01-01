@@ -16,11 +16,11 @@ hash = "sha256:610b4c64b44d8838003e5e4d0c1ee86de3df0aa492d354e03ee9512ae29ae8fd"
 
 [managed-content.".github/workflows/cd.yml"]
 template = "bakelib.spaces.github_actions:cd.yml"
-hash = "sha256:5987f58ace0136b9494c26f517142c2d0e253fb65323d109b75f59f74244dc8f"
+hash = "sha256:293455d69bae15298e43e5f90f1f04de7d45bd60d8fad7cd6160defde19c2b1b"
 
 [managed-content.".github/workflows/ci.yml"]
 template = "bakelib.spaces.github_actions:ci.yml"
-hash = "sha256:685fb744c0c5e2133728a01619fafb9fa08c0c1700415756ddeb37537a72bf6c"
+hash = "sha256:8d988f558c6c76cbb21e15baa8f10f260982c37ed289594d7df7f332dfe2fefe"
 
 [managed-content.".github/workflows/lint.yml"]
 template = "bakelib.spaces.github_actions:lint.yml"
