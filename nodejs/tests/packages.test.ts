@@ -1,6 +1,14 @@
 import assert from "node:assert/strict"
 import { spawnSync, type SpawnSyncReturns } from "node:child_process"
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import {
+    existsSync,
+    mkdirSync,
+    mkdtempSync,
+    readdirSync,
+    readFileSync,
+    rmSync,
+    writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { basename, join } from "node:path"
 import { after, before, describe, test } from "node:test"
@@ -131,9 +139,21 @@ describe("the packages of a release", () => {
     })
 })
 
-test("a missing program stops it, by name", () => {
-    const [, result] = writePackages("incomplete", BINARIES.slice(1))
+test("one program makes its platform package and the main one, which asks for every platform", () => {
+    const [out, result] = writePackages("one-leg", ["nondum-aarch64-apple-darwin"])
+
+    assert.equal(result.status, 0, result.stderr)
+    assert.deepEqual(readdirSync(out).sort(), ["nondum", "nondum-darwin-arm64"])
+    assert.equal(
+        Object.keys(manifestOf(join(out, "nondum")).optionalDependencies as object).length,
+        EXPECTED.length
+    )
+})
+
+test("no program stops it before it writes a package", () => {
+    const [out, result] = writePackages("no-program", [])
 
     assert.equal(result.status, 1)
-    assert.match(result.stderr, /nondum-x86_64-unknown-linux-gnu/)
+    assert.match(result.stderr, /no-program/)
+    assert.equal(existsSync(out), false)
 })

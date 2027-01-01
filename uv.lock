@@ -11,6 +11,9 @@ resolution-markers = [
 exclude-newer = "0001-01-01T00:00:00Z" # This has no effect and is included for backwards compatibility when using relative exclude-newer values.
 exclude-newer-span = "P1D"
 
+[options.exclude-newer-package]
+bakefile = "2027-01-01T16:50:00Z"
+
 [manifest]
 members = [
     "nondum",
@@ -46,7 +49,7 @@ wheels = [
 
 [[package]]
 name = "bakefile"
-version = "0.0.160"
+version = "0.0.162"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "beautysh" },
@@ -61,9 +64,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "uv" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b5/68/9101bc0750550059a512b83933f3495dd6baa3d4ea0449804dfc8c2aabd5/bakefile-0.0.160.tar.gz", hash = "sha256:cd55b9b62fa8747143165b819f04c74df5d63ea10ddb782b8fff39b9525b6659", size = 469255, upload-time = "2026-12-30T01:52:31.66Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/0f/40/e018c9013b36b497fd2ac8deca341f8053952b72cbf64e40d774b13759bf/bakefile-0.0.162.tar.gz", hash = "sha256:566b533a0878e2e9f5ffb2a0af2ec871ad3f766370489e67f45d659a4f2f207b", size = 481387, upload-time = "2027-01-01T16:48:11.294Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b3/e6/619866e7e7e7d2f36e8881948f7050cc3073b10984911c8070881a5eaf5d/bakefile-0.0.160-py3-none-any.whl", hash = "sha256:16da95e5167cd1d71b1bfd14638d8c746dff4fef018b6ae3e42b1af979de2203", size = 520915, upload-time = "2026-12-30T01:52:30.099Z" },
+    { url = "https://files.pythonhosted.org/packages/0e/ad/30680072bae8bc70e0b81d79211c55efa67ff7256145346a27d8c7910bf2/bakefile-0.0.162-py3-none-any.whl", hash = "sha256:f1db9974cfe18634fdd019c308521977d6893fee83e39e38fb4c4fcb09ae91ba", size = 534083, upload-time = "2027-01-01T16:48:09.683Z" },
 ]
 
 [package.optional-dependencies]
@@ -501,7 +504,7 @@ dev = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "bakefile", extras = ["lib"], specifier = ">=0.0.160" },
+    { name = "bakefile", extras = ["lib"], specifier = ">=0.0.162" },
     { name = "deptry", specifier = ">=0.24.0" },
     { name = "maturin", extras = ["zig"], specifier = ">=1.11.5" },
     { name = "pre-commit", specifier = ">=4.5.1" },

@@ -5,12 +5,12 @@ from typing import Any
 import pytest
 from bake import Context, context
 
-from scripts.bakefile.mixins.testing import CargoTestMixin
+from scripts.bakefile.mixins.testing import CargoTestMixin, RootPythonTestMixin
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-class _Bakebook(CargoTestMixin):
+class _Bakebook(CargoTestMixin, RootPythonTestMixin):
     pass
 
 
@@ -39,6 +39,12 @@ def test_sonarqube_reads_the_report_of_the_npm_tests() -> None:
     report = _sonar()["sonar.javascript.lcov.reportPaths"]
 
     assert f"--test-reporter-destination={report} " in script["test"]
+
+
+def test_ci_hands_over_every_report_that_sonarqube_reads_and_no_other() -> None:
+    reports = {path for key, path in _sonar().items() if key.endswith("reportPaths")}
+
+    assert _Bakebook()._get_ci_report_files() == reports
 
 
 @pytest.mark.parametrize("key", ["sonar.sources", "sonar.tests"])

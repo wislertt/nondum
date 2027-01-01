@@ -1,4 +1,5 @@
 import json
+import shlex
 import tempfile
 from pathlib import Path
 
@@ -8,7 +9,7 @@ from bakelib import BunSpace, NodeLibSpace
 from bakelib.utils.dry_run import remove_tree
 
 from scripts.bakefile.mixins.github_release import ARTIFACTS_DIR
-from scripts.bakefile.mixins.wheel import extract_release_binaries
+from scripts.bakefile.mixins.wheel import DIST, extract_leg_binary, extract_release_binaries
 
 MAIN_PACKAGE = "nondum"
 NPM_WORK = Path("target/npm")
@@ -41,7 +42,10 @@ class NpmMixin(BunSpace, NodeLibSpace):
         work = NPM_WORK.resolve()
         remove_tree(work, dry_run=False)
         binaries, packages = work / "bin", work / "packages"
-        extract_release_binaries(Path(ARTIFACTS_DIR), binaries)
+        if (artifacts := Path(ARTIFACTS_DIR)).is_dir():
+            extract_release_binaries(artifacts, binaries)
+        else:
+            extract_leg_binary(Path(DIST), binaries)
         self._node_run("bun run build", env=NO_TOKEN_ACCESS)
         self._node_run(
             [
@@ -54,9 +58,10 @@ class NpmMixin(BunSpace, NodeLibSpace):
         return [self._npm_pack(work, platforms), self._npm_pack(work, [main])]
 
     def _npm_pack(self, out: Path, packages: list[Path]) -> list[Path]:
-        folders = [package.as_posix() for package in packages]
+        folders = shlex.join(package.as_posix() for package in packages)
+        # a string goes through the shell, which Windows needs to start npm, a script there
         packed = self.ctx.run(
-            ["npm", "pack", "--json", "--pack-destination", out.as_posix(), *folders],
+            f"npm pack --json --pack-destination {shlex.quote(out.as_posix())} {folders}",
             capture_output=True,
             stream=False,
         )

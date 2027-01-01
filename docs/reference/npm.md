@@ -20,9 +20,11 @@
 
 ## Build and upload
 
-- `bake deploy --registry local-npm --version <version>` takes the programs out of the wheels in `artifacts/`, packs the nine packages in `target/npm/`, uploads them to a throwaway Verdaccio container, installs `nondum` from it and runs the command. It needs Docker, and nothing leaves the computer.
+- `bake deploy --registry local-npm --version <version>` takes the programs out of the eight wheels in `artifacts/`, or out of the one in `dist/` when that folder is missing. It packs their platform packages and `nondum` in `target/npm/`, uploads them to a throwaway Verdaccio container, installs `nondum` from it and runs the command. It needs Docker, and nothing leaves the computer.
 - CI runs that rehearsal as the job `deploy-local-npm` on every pull request from this repository. A pull request from a fork skips it.
-- The job `deploy-npm` uploads to npm. In CI it has the condition of `deploy-crates`: the label `pre-release` on a pull request from `develop`, `beta/*` or `release/*`. In CD it runs when a release is due.
-- npm serves a new version some minutes after its upload. The deploy waits until npm serves all eight platform packages, then uploads `nondum`. A second run of a failed job skips what npm already has.
+- Each leg of the job `build` packs the platform package of the wheel it built, and `nondum`, into `dist/npm/` with `bake deploy --registry npm --version <version> --tier pre-deploy`. A leg without its wheel fails.
+- The job `deploy-npm` uploads those packages to npm and runs no code of this repository. In CI it has the condition of `deploy-crates`: the label `pre-release` on a pull request from `develop`, `beta/*` or `release/*`. In CD it runs when a release is due.
+- npm serves a new version some minutes after its upload. The job waits until npm serves all eight platform packages, then uploads `nondum`. A second run of a failed job skips what npm already has.
 - A pre-release goes under the npm tag `pre-release`, and a release under `latest`.
-- `deploy-npm` holds no token. Each package trusts `ci.yml` and `cd.yml` of this repository: npm checks the workflow that starts the run, not `deploy-npm.yml`. Renaming either file breaks the upload.
+- `deploy-npm` holds no stored token. Each package trusts `ci.yml` and `cd.yml` of this repository, and the job runs in the GitHub environment `npm`. Renaming either file or the environment breaks the upload.
+- The job `check-deploy-npm` then checks that npm serves all nine packages at the version.
