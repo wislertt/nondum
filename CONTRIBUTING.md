@@ -1,0 +1,38 @@
+<!-- managed by bakefile; run `bake mc view <path>` to see what you may edit -->
+
+# Contributing
+
+## Read first
+
+- Read `CODING_STANDARDS.md` before writing code or reviewing a diff.
+- Read `docs/agents/steering.md` before editing a Steering file or reviewing a diff to one.
+- Read `docs/agents/pstack/comment-sicko.md` and `docs/agents/pstack/unslop.md` before reviewing a diff.
+- Read `GLOSSARY-MAP.md` and the glossaries it lists before naming something new.
+- Read `docs/adr/` before changing a decision already made.
+
+## Setup and checks
+
+- Install [mise](https://mise.jdx.dev/installing-mise.html), then the `bake` CLI: `mise trust` and `mise install` when the repo's mise config lists bakefile, else `mise use -g uv 'pipx:bakefile[extras=locked]'`. The alternative is `uv tool install "bakefile[locked]"`. [Set up a fresh clone](https://bakefile.wisl.dev/getting-started/installation#set-up-a-fresh-clone) has the details.
+- Set up the repo: `bake setup-dev`, which needs only mise. `-s` also updates the machine's own packages (macOS only for now), and `-f` runs only the project steps, once the tools are installed.
+- Quick automated checks (before you commit): `bake lint`.
+- Automated checks (before you open a pull request): `bake test`. Leave `bake lint --all-tiers` to the pull request's CI. Run it locally only to reproduce a CI failure or when CI does not run it.
+- Update tools and dependencies: `bake update`.
+- Every other command: `bake --help`.
+
+## Workflow
+
+- Releases are cut from the `main` branch.
+- CI runs these checks on a pull request: `test`, `lint`.
+- CI gives each pull request a version with zerv.
+- On a pull request from a fork, CI skips the generated jobs that deploy or write, such as `tag-pre-release`. A skipped job there is not a failure.
+- A push to `main` runs CD: semantic-release cuts the next `vX.Y.Z` tag and a GitHub release when one is due.
+
+## Tickets
+
+Work is tracked as markdown files under `.tracker/`, committed to git. Read `docs/agents/issue-tracker.md` before reading or writing a spec or ticket.
+
+## More to read
+
+- Run the program from source: `cargo run -- --version`.
+- `bake test` runs every test of the crate, of the npm package (`nodejs/`) and of the release tooling (`tests/`), as CI does. It writes coverage to `coverage/cobertura.xml` and `nodejs/coverage/lcov.info`, which CI uploads to Codecov and SonarQube Cloud.
+- Read `docs/reference/npm.md` before changing `nodejs/` or how npm gets its packages.

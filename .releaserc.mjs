@@ -1,0 +1,49 @@
+// managed by bakefile; run `bake mc view <path>` to see what you may edit
+const types = ["feat", "fix", "chore", "docs", "style", "refactor", "perf", "test", "build", "ci", "revert"]
+
+const types_glob = `{${types.join(",")}}`
+
+// the angular preset's own pattern has no "!", so a "feat(scope)!:" header would parse with no type and release nothing
+// a "!" header lists under breaking changes
+const parserOpts = {
+    headerPattern: /^(\w*)(?:\((.*)\))?!?: (.*)$/,
+    breakingHeaderPattern: /^(\w*)(?:\((.*)\))?!: (.*)$/,
+    // Links only `#N`
+    issuePrefixes: [/#(?=\d+(?![\w-]))/],
+}
+
+export default {
+    branches: ["main"],
+    plugins: [
+        [
+            "@semantic-release/commit-analyzer",
+            {
+                preset: "angular",
+                parserOpts,
+                releaseRules: [
+                    {
+                        type: types_glob,
+                        subject: "*\\[MAJOR\\]*",
+                        release: "major",
+                    },
+                    {
+                        type: types_glob,
+                        subject: "*\\[MINOR\\]*",
+                        release: "minor",
+                    },
+                    {
+                        type: types_glob,
+                        release: "patch",
+                    },
+                ],
+            },
+        ],
+        ["@semantic-release/release-notes-generator", { preset: "angular", parserOpts }],
+        "@semantic-release/github",
+    ],
+    // semantic-release passes root options to every plugin; deploy-github-release publishes the draft
+    draftRelease: true,
+    // the default comment links to the draft's own address, which dies once the release is published
+    successComment:
+        ":tada: Included in version ${nextRelease.version}: [GitHub release](https://github.com/wislertt/nondum/releases/tag/${nextRelease.gitTag})",
+}

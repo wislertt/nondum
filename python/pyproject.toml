@@ -1,0 +1,26 @@
+[project]
+name = "nondum"
+version = "0.0.0" # Use git tag
+description = "Check and list TODO-style comment markers, with owners and dates."
+readme = "../README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+keywords = ["cli", "comments", "lint", "todo"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: Apache Software License",
+  "Programming Language :: Rust"
+]
+
+[project.urls]
+Repository = "https://github.com/wislertt/nondum"
+Issues = "https://github.com/wislertt/nondum/issues"
+
+[build-system]
+requires = ["maturin>=1.0,<2.0"]
+build-backend = "maturin"
+
+[tool.maturin]
+bindings = "bin"
+manifest-path = "../rust/Cargo.toml"

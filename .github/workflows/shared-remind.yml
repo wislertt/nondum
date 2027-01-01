@@ -1,0 +1,59 @@
+name: shared-remind
+
+on:
+    workflow_call:
+        inputs:
+            version:
+                description: "The nondum version to install from PyPI (e.g., '0.1.0')"
+                required: true
+                type: string
+            strict:
+                description: "Also fail when a marker is overdue, after the issue is updated"
+                required: false
+                type: boolean
+                default: false
+
+permissions:
+    contents: read
+
+defaults:
+    run:
+        shell: bash
+
+jobs:
+    remind:
+        name: remind
+        permissions:
+            contents: read
+            issues: write # open, update and close the issue
+        runs-on: ubuntu-26.04
+        timeout-minutes: 10
+        concurrency:
+            group: nondum-shared-remind # one run at a time, so two never both open an issue
+            cancel-in-progress: false
+        steps:
+            - name: setup-uv
+              uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+              with:
+                  version: "latest"
+                  enable-cache: false
+
+            # before the checkout, so no file of the caller changes what is installed
+            - name: install-nondum
+              env:
+                  VERSION: ${{ inputs.version }}
+              run: |
+                  uv tool install "nondum==$VERSION"
+                  nondum --version
+
+            - name: checkout
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  ref: ${{ github.ref }} # the branch as it is now: a run that waited or runs again may be old
+                  persist-credentials: false
+
+            # $/ is this workflow's own repository at the commit the caller pinned
+            - name: remind
+              uses: $/.github/actions/remind
+              with:
+                  strict: ${{ inputs.strict }}

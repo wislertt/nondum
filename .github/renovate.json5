@@ -1,0 +1,14 @@
+// managed by bakefile; run `bake mc view <path>` to see what you may edit
+{
+    extends: ["config:recommended"],
+    $schema: "https://docs.renovatebot.com/renovate-schema.json",
+    minimumReleaseAge: "1 day",
+    packageRules: [
+        {
+            // @types/node follows the oldest Node.js the npm package supports (engines.node)
+            matchPackageNames: ["@types/node"],
+            matchUpdateTypes: ["major"],
+            enabled: false,
+        },
+    ],
+}

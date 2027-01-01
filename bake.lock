@@ -1,0 +1,146 @@
+version = 1
+revision = 1
+
+[managed-content.".github/renovate.json5"]
+template = "bakelib.spaces.misc:renovate.json5"
+hash = "sha256:e8088220a924c4d816abd7aa2a4a3ba21a32ee24ddcbcb733a391cc4c1393de2"
+editable.repo = "    packageRules: [\n        {\n            // @types/node follows the oldest Node.js the npm package supports (engines.node)\n            matchPackageNames: [\"@types/node\"],\n            matchUpdateTypes: [\"major\"],\n            enabled: false,\n        },\n    ],\n"
+
+[managed-content.".github/settings.yml"]
+template = "bakelib.spaces.github_settings:github-settings.yml"
+hash = "sha256:f55f17a71a7a7f2ced4f4fbc65c7427e4ef158d160eea07f336e76b158f5cda4"
+
+[managed-content.".github/workflows/build.yml"]
+template = "bakelib.spaces.github_actions:build.yml"
+hash = "sha256:89c8754d8c550f22ba84f710b9e860a8fe7f241159a7a674e04f34acdf39afbe"
+
+[managed-content.".github/workflows/cd.yml"]
+template = "bakelib.spaces.github_actions:cd.yml"
+hash = "sha256:21654aea12af517b060924094109062c3de205612dac67a00bf545e5431fcb14"
+
+[managed-content.".github/workflows/ci.yml"]
+template = "bakelib.spaces.github_actions:ci.yml"
+hash = "sha256:bf1659a4ebf29c549034a77ca6d3cd517da9589655aabd044f4b3e0b2c30353a"
+editable.deploy_without_env = "    deploy-crates-dry-run:\n        name: deploy-crates-dry-run\n        needs: [zerv-versioning, check-pre-release]\n        if: ${{ needs.check-pre-release.outputs.is_valid != 'true' }}\n        permissions:\n            contents: read\n        uses: $/.github/workflows/deploy-crates.yml\n        with:\n            version: ${{ fromJson(needs.zerv-versioning.outputs.versions).semver }}\n            dry_run: true\n"
+
+[managed-content.".github/workflows/deploy-crates.yml"]
+template = "bakelib.spaces.github_actions:deploy-crates.yml"
+hash = "sha256:c73abe644642bb24a0aa12ae82b17faec4088243ca9d7f8dd4eec27bb78c88d4"
+
+[managed-content.".github/workflows/deploy-npm.yml"]
+template = "bakelib.spaces.github_actions:deploy-npm.yml"
+hash = "sha256:ffa7745ed4e28161a9f9a4be22b49f220e308ee243d39ad99f89d001bbc653c4"
+
+[managed-content.".github/workflows/lint.yml"]
+template = "bakelib.spaces.github_actions:lint.yml"
+hash = "sha256:bdd8ce7a514ed14b73f3989559b512e70e342a16816d468103beb1d9434800ea"
+
+[managed-content.".github/workflows/security.yml"]
+template = "bakelib.spaces.github_actions:security.yml"
+hash = "sha256:1339769f73ccc9efab354e139446950ca1d083b9ec9499e779b577a0d88a7cb3"
+
+[managed-content.".github/workflows/semantic-pull-request.yml"]
+template = "bakelib.spaces.github_actions:semantic-pull-request.yml"
+hash = "sha256:9377b70f41d3f50a82aff94246f213aa475e82233180c08469f42c356b08737b"
+
+[managed-content.".github/workflows/test.yml"]
+template = "bakelib.spaces.github_actions:test.yml"
+hash = "sha256:d35dff9662ec489424cec6ea0ca8e8c5172ba88d027ddcf0627f42816342a8e3"
+
+[managed-content.".gitignore"]
+template = "bakelib.spaces.base:gitignore"
+hash = "sha256:4721848c14cc6dde89b9e97e727b7d9d40eae9b94e8ecabd4305c63677ca65a7"
+
+[managed-content.".pre-commit-config.yaml"]
+template = "bakelib.spaces.git_hooks:pre-commit-config.yaml"
+hash = "sha256:704b7f4767a3e7b3a0f4d8357788ff49437e557d9a6fb250c47f15c39ad011d0"
+
+[managed-content.".releaserc.mjs"]
+template = "bakelib.spaces.github_actions:releaserc.mjs"
+hash = "sha256:198a742f06739d4e43f9c178f78ac51e75b9db133d880256075677a5eb2aa6a9"
+editable.repo = "    // semantic-release passes root options to every plugin; deploy-github-release publishes the draft\n    draftRelease: true,\n    // the default comment links to the draft's own address, which dies once the release is published\n    successComment:\n        \":tada: Included in version ${nextRelease.version}: [GitHub release](https://github.com/wislertt/nondum/releases/tag/${nextRelease.gitTag})\",\n"
+
+[managed-content.".tracker/active/.gitkeep"]
+template = "bakelib.factories:gitkeep"
+hash = "sha256:7f3c74ca250ec46efbe027be47329fbe020db13957b4553ae29e7ef090598b46"
+
+[managed-content.".tracker/archive/.gitkeep"]
+template = "bakelib.factories:gitkeep"
+hash = "sha256:7f3c74ca250ec46efbe027be47329fbe020db13957b4553ae29e7ef090598b46"
+
+[managed-content.".tracker/backlog/.gitkeep"]
+template = "bakelib.factories:gitkeep"
+hash = "sha256:7f3c74ca250ec46efbe027be47329fbe020db13957b4553ae29e7ef090598b46"
+
+[managed-content.".tracker/state/retro/.gitkeep"]
+template = "bakelib.factories:gitkeep"
+hash = "sha256:7f3c74ca250ec46efbe027be47329fbe020db13957b4553ae29e7ef090598b46"
+
+[managed-content.".worktreeinclude"]
+template = "bakelib.spaces.base:worktreeinclude"
+hash = "sha256:5c58478e10a3ad2043265fc82e6100f1d0d2f1a179206983e90bfc7fd5c7f546"
+
+[managed-content."AGENTS.md"]
+template = "bakelib.factories:agents.md"
+hash = "sha256:fdf361be9d52441553b70f170e8a8c790509e9165a0151a41fbaabc1dab8be1f"
+editable.intro = "nondum is a command-line tool in Rust that checks and lists comment markers such as `TODO`, with owners and dates, in any repository. It ships only a CLI: the Python package carries the program and has no Python code, and the npm package in `nodejs/` is a launcher for the program and has nothing to import. The crate lives in `rust/`, but the root `Cargo.toml` is a virtual workspace, so run cargo and `bake` from the root.\n"
+editable.pointers = "- Read `GLOSSARY.md` before naming anything about markers or dates.\n"
+editable.rules = "- During work, run only the related test: `cargo test --test cli` or `cargo test <name>`.\n"
+
+[managed-content."CODING_STANDARDS.md"]
+template = "bakelib.factories:coding-standards.md"
+hash = "sha256:a5b9511cb82e3038e23eeda943f862446b698a2d61ebd591188f85a1a63b9abf"
+editable.body = "- Keep the CLI the only interface, with no library API for Rust, Python or JavaScript. An API is a second promise to keep.\n- Add a runtime dependency only from this list: clap, ignore, serde, serde_json, toml, jiff, terminal_size. Write small needs ourselves.\n- Pass \"today\" into the scanner and the parser; never read the clock inside them. A test then fixes the date.\n- When a case is ambiguous, report the marker. A missed reminder is worse than a false one.\n- Treat a repository's own rules as its config; they never shape the design.\n- Use made-up text in tests.\n"
+
+[managed-content."CONTRIBUTING.md"]
+template = "bakelib.factories:contributing.md"
+hash = "sha256:08908748edba9529d776323b60cd29a09fd54e25759e1deef0bd8fe07114bb23"
+editable.repo = "- Run the program from source: `cargo run -- --version`.\n- `bake test` runs every test of the crate, of the npm package (`nodejs/`) and of the release tooling (`tests/`), as CI does. It writes coverage to `coverage/cobertura.xml` and `nodejs/coverage/lcov.info`, which CI uploads to Codecov and SonarQube Cloud.\n- Read `docs/reference/npm.md` before changing `nodejs/` or how npm gets its packages.\n"
+
+[managed-content."GLOSSARY-MAP.md"]
+template = "bakelib.factories:glossary-map.md"
+hash = "sha256:648d006bf657454c83c9f8d51f41072b833efadf8e28c84c3b632bfcdf2c9252"
+
+[managed-content."docs/adr/.gitkeep"]
+template = "bakelib.factories:gitkeep"
+hash = "sha256:7f3c74ca250ec46efbe027be47329fbe020db13957b4553ae29e7ef090598b46"
+
+[managed-content."docs/agents/debrief.md"]
+template = "bakelib.factories:debrief.md"
+hash = "sha256:5ab825c24e5e3394350f86faec9d2135186cbf96a88068f881be7b2a7eb8c87c"
+
+[managed-content."docs/agents/domain.md"]
+template = "bakelib.factories:domain.md"
+hash = "sha256:1744129badaab7f2373e7c33fa7da2689dfbad57b74c27dbe4e545e96908b3f2"
+
+[managed-content."docs/agents/issue-tracker.md"]
+template = "bakelib.factories.tracker:local-markdown-issue-tracker.md"
+hash = "sha256:200ab12d0226b8c8a472ad19c4c0facd732516b85eac908fd0cb8cacf256fa20"
+
+[managed-content."docs/agents/pstack/LICENSE.md"]
+template = "bakelib.factories:pstack-license.md"
+hash = "sha256:66286273b197099858f560104bb365e0c6e1ce989115f8a01832feace035b70e"
+
+[managed-content."docs/agents/pstack/comment-sicko.md"]
+template = "bakelib.factories:comment-sicko.md"
+hash = "sha256:f39849de0a2f20c482e56c17f46ee17ba94bd831ce42da214a2bbfe524cb1edb"
+
+[managed-content."docs/agents/pstack/unslop.md"]
+template = "bakelib.factories:unslop.md"
+hash = "sha256:1d7cb7ab244a1f73bd4d8a1478e85658d87ae7d6ea8bb2517994c17711684b1f"
+
+[managed-content."docs/agents/steering.md"]
+template = "bakelib.factories:steering.md"
+hash = "sha256:e46822c715ed8a5b8404453aad296b2cf3a99bc67c389f524146267d90e63c22"
+
+[managed-content."docs/agents/triage-labels.md"]
+template = "bakelib.factories.tracker:local-markdown-triage-labels.md"
+hash = "sha256:f3f19cb3adcfd8c31c24b0372b4ce9d5da92cee289b7ed8b9164000c02fcd554"
+
+[managed-content."docs/reference/.gitkeep"]
+template = "bakelib.factories:gitkeep"
+hash = "sha256:7f3c74ca250ec46efbe027be47329fbe020db13957b4553ae29e7ef090598b46"
+
+[managed-content."oxfmt.config.ts"]
+template = "bakelib.spaces.base:oxfmt-config.ts"
+hash = "sha256:c3d0dac7c08a570c3167e70186e3276b2587b6a3ced5f794c1efc33d93ffbba3"

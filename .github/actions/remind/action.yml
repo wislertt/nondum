@@ -1,0 +1,17 @@
+name: remind
+description: "Keep one issue with the ready and overdue markers of the checked out repository"
+
+inputs:
+    strict:
+        description: "'true' also fails when a marker is overdue"
+        required: true
+
+runs:
+    using: composite
+    steps:
+        - name: remind
+          shell: bash
+          env:
+              GH_TOKEN: ${{ github.token }}
+              STRICT: ${{ inputs.strict }}
+          run: bash "$GITHUB_ACTION_PATH/remind.sh"
