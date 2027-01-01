@@ -42,7 +42,6 @@ class NpmMixin(BunSpace, NodeLibSpace):
         work = NPM_WORK.resolve()
         remove_tree(work, dry_run=False)
         binaries, packages = work / "bin", work / "packages"
-        # a build leg has only the wheel it built, a deploy job downloads every leg's
         if (artifacts := Path(ARTIFACTS_DIR)).is_dir():
             extract_release_binaries(artifacts, binaries)
         else:

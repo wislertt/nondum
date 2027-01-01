@@ -46,7 +46,7 @@ select = [
 
 [tool.uv]
 exclude-newer = "1 day"
-# TODO: remove from 2027-01-03, bakefile 0.0.162b2.post25 is over a day old then
+# TODO(2027-01-03): remove, bakefile 0.0.162b2.post25 is over a day old by then
 exclude-newer-package = { bakefile = "2027-01-01T14:40:00Z" }
 package = false
 

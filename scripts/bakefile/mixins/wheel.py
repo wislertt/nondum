@@ -22,17 +22,6 @@ DIST = "dist"
 ARTIFACT_PREFIX = "dist-"
 RELEASE_BIN = Path("bin")
 SDIST_TARGET = "x86_64-unknown-linux-gnu"
-BUILD_TARGETS = [
-    BuildTarget("ubuntu-24.04", "x86_64-unknown-linux-gnu"),
-    BuildTarget("ubuntu-24.04", "aarch64-unknown-linux-gnu"),
-    BuildTarget("ubuntu-24.04", "x86_64-unknown-linux-musl"),
-    BuildTarget("ubuntu-24.04", "aarch64-unknown-linux-musl"),
-    BuildTarget("macos-latest", "aarch64-apple-darwin"),
-    BuildTarget("macos-latest", "x86_64-apple-darwin"),
-    BuildTarget("windows-latest", "x86_64-pc-windows-msvc"),
-    BuildTarget("windows-latest", "aarch64-pc-windows-msvc"),
-]
-# how a wheel's file name starts and ends its platform tag
 WHEEL_PLATFORMS = {
     ("manylinux", "_x86_64"): "x86_64-unknown-linux-gnu",
     ("manylinux", "_aarch64"): "aarch64-unknown-linux-gnu",
@@ -43,6 +32,15 @@ WHEEL_PLATFORMS = {
     ("win", "_amd64"): "x86_64-pc-windows-msvc",
     ("win", "_arm64"): "aarch64-pc-windows-msvc",
 }
+RUNNERS = {
+    "manylinux": "ubuntu-24.04",
+    "musllinux": "ubuntu-24.04",
+    "macosx": "macos-latest",
+    "win": "windows-latest",
+}
+BUILD_TARGETS = [
+    BuildTarget(RUNNERS[system], target) for (system, _), target in WHEEL_PLATFORMS.items()
+]
 
 
 def _dist_from(project_dir: str) -> str:
@@ -84,7 +82,7 @@ def _only_wheel(dist: Path) -> Path:
     return wheels[0]
 
 
-def _read_wheel_binary(dist: Path = Path(DIST)) -> tuple[Path, str, bytes]:
+def _read_wheel_binary(dist: Path = Path(DIST)) -> tuple[Path, bytes]:
     wheel = _only_wheel(dist)
     with zipfile.ZipFile(wheel) as zf:
         # maturin's bindings = "bin" places the binary in <pkg>.data/scripts/
@@ -96,13 +94,17 @@ def _read_wheel_binary(dist: Path = Path(DIST)) -> tuple[Path, str, bytes]:
         if len(bins) != 1:
             console.error(f"Expected one bundled binary in {wheel.name}, found: {bins}")
             raise typer.Exit(1)
-        return wheel, Path(bins[0]).name, zf.read(bins[0])
+        return wheel, zf.read(bins[0])
+
+
+def _asset_name(target: str) -> str:
+    return f"nondum-{target}{'.exe' if '-windows-' in target else ''}"
 
 
 def _extract_binary(dist: Path, target: str, out: Path) -> Path:
-    wheel, name, binary = _read_wheel_binary(dist)
+    wheel, binary = _read_wheel_binary(dist)
     out.mkdir(parents=True, exist_ok=True)
-    binary_path = out / f"nondum-{target}{Path(name).suffix}"
+    binary_path = out / _asset_name(target)
     binary_path.write_bytes(binary)
     binary_path.chmod(0o755)
     console.success(f"Extracted {binary_path} from {wheel.name}")
@@ -135,7 +137,7 @@ def extract_leg_binary(dist: Path, out: Path) -> Path:
 
 def _check_wheel_glibc(target: str | None) -> None:
     """maturin tags the wheel from --compatibility, not the binary's symbols; enforce the claim."""
-    wheel, _, binary = _read_wheel_binary()
+    wheel, binary = _read_wheel_binary()
 
     text = binary.decode("ascii", errors="ignore")
     versions = {
@@ -197,6 +199,9 @@ class WheelMixin(RustLibSpace, PythonLibSpace, GitHubReleaseSpace):
             )
             return []
         return extract_release_binaries(artifacts_dir, RELEASE_BIN)
+
+    def _get_release_asset_names(self) -> list[str]:
+        return [_asset_name(target) for target in WHEEL_PLATFORMS.values()]
 
     def _get_version(self) -> str:
         return self._get_consistent_version((RustSpace, PythonSpace, BunSpace))

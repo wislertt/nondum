@@ -7,13 +7,12 @@ from typing import Any
 
 import pytest
 import typer
-import yaml
 from bake import Context, context
 
 from scripts.bakefile.mixins.npm import NpmMixin
+from tests.workflows import workflow_jobs
 
 ROOT = Path(__file__).resolve().parents[1]
-WORKFLOWS = ROOT / ".github" / "workflows"
 PLATFORMS = [
     f"@wisl/nondum-{platform}"
     for platform in (
@@ -67,7 +66,6 @@ RELEASE_BINARIES = [LEG_BINARY, "nondum-x86_64-pc-windows-msvc.exe"]
 
 @pytest.fixture
 def packing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Calls:
-    """Stand-ins that pack a platform package for each program they are given."""
     monkeypatch.chdir(tmp_path)
 
     def extract(names: list[str]) -> Callable[[Path, Path], None]:
@@ -151,13 +149,8 @@ def test_the_rehearsal_refuses_another_version_or_a_lost_exit_code(
         bakebook._npm_rehearse("http://127.0.0.1:1/", "1.2.3")
 
 
-def _jobs(workflow: str) -> dict[str, Any]:
-    text = (WORKFLOWS / f"{workflow}.yml").read_text(encoding="utf-8")
-    return yaml.safe_load(text)["jobs"]
-
-
 def test_every_pull_request_of_this_repo_rehearses_npm() -> None:
-    job = _jobs("ci")["deploy-local-npm"]
+    job = workflow_jobs("ci")["deploy-local-npm"]
 
     assert set(job["needs"]) == {"check-trust", "build", "zerv-versioning"}
     assert job["if"] == f"${{{{ github.event_name != 'workflow_dispatch' && {TRUSTED} }}}}"
@@ -166,14 +159,14 @@ def test_every_pull_request_of_this_repo_rehearses_npm() -> None:
 
 @pytest.mark.parametrize("workflow", ["ci", "cd"])
 def test_the_rehearsal_cannot_upload(workflow: str) -> None:
-    job = _jobs(workflow)["deploy-local-npm"]
+    job = workflow_jobs(workflow)["deploy-local-npm"]
 
     assert job["permissions"] == {"contents": "read"}
     assert "secrets." not in str(job)
 
 
 def test_the_ci_upload_has_the_gate_of_the_crate_upload() -> None:
-    jobs = _jobs("ci")
+    jobs = workflow_jobs("ci")
     npm, crates = jobs["deploy-npm"], jobs["deploy-crates"]
 
     assert npm["if"] == crates["if"]
@@ -183,7 +176,7 @@ def test_the_ci_upload_has_the_gate_of_the_crate_upload() -> None:
 
 
 def test_a_release_uploads_only_what_was_built_and_never_from_a_fork() -> None:
-    job = _jobs("cd")["deploy-npm"]
+    job = workflow_jobs("cd")["deploy-npm"]
 
     assert job["if"] == f"${{{{ {TRUSTED} }}}}"
     assert set(job["needs"]) == {"check-trust", "build"}
