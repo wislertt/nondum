@@ -250,8 +250,9 @@ impl<'a> Row<'a> {
                 message.strip_prefix(&prefix).unwrap_or(message)
             };
             messages.extend(one.syntax.iter().map(|problem| plain(short(problem))));
-            // A date above the syntax level says why the level is what it is.
-            if let Some(date) = date.filter(|problem| Some(problem.level) > syntax) {
+            let came = matches!(one.marker.state(today), State::Overdue | State::Ready);
+            let raises_level = |problem: &&Problem| Some(problem.level) > syntax;
+            if let Some(date) = date.filter(|problem| came || raises_level(problem)) {
                 let title = format!(": {}", one.marker.title);
                 let what = short(date);
                 messages.push(plain(what.strip_suffix(&title).unwrap_or(what)));

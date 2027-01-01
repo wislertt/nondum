@@ -166,6 +166,41 @@ fn a_marker_with_two_findings_counts_once_at_its_highest_level() {
 }
 
 #[test]
+fn a_syntax_error_does_not_hide_a_date_that_came() {
+    let repo = Repo::new("check-syntax-due");
+    repo.file(
+        "a.rs",
+        "// TODO(2027-01-01) late\n// TODO(2027-03-01) today\n// TODO(2027-06-01) later\n// TODO never\n",
+    );
+
+    let run = repo.run(&["list", "--check", "--today", TODAY]);
+
+    assert_eq!(run.code, 1, "{}", run.stderr);
+    let messages = |title: &str| -> Vec<String> {
+        let start = format!("● error  TODO  {title}  ");
+        run.stdout
+            .lines()
+            .skip_while(|line| !line.starts_with(&start))
+            .skip(1)
+            .take_while(|line| !line.contains("a.rs:"))
+            .map(|line| line.trim().to_string())
+            .collect()
+    };
+    let syntax = "no `:` before the title";
+    assert_eq!(messages("late"), [syntax, "overdue, due 2027-01-15"]);
+    assert_eq!(messages("today"), [syntax, "ready since 2027-03-01"]);
+    assert_eq!(messages("later"), [syntax]);
+    assert_eq!(messages("never"), [syntax]);
+    assert!(
+        run.stdout.ends_with(
+            "\n4 markers: 4 syntax errors. Files checked: 1.\n4 errors, 0 warnings, 0 info.\n"
+        ),
+        "{}",
+        run.stdout
+    );
+}
+
+#[test]
 fn a_date_above_a_lowered_syntax_level_says_why_the_level_is_what_it_is() {
     let repo = Repo::new("check-syntax-overdue");
     repo.file("a.rs", "// TODO(2027-01-01) late and wrong\n");
