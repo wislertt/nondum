@@ -1,3 +1,4 @@
+use std::ffi::OsStr;
 use std::path::Path;
 use std::sync::LazyLock;
 
@@ -103,7 +104,7 @@ impl Language {
 
 pub fn language_for<'a>(path: &Path, extra: &'a [Language]) -> Option<&'a Language> {
     let file_name = path.file_name()?.to_str()?;
-    let extension = path.extension().and_then(|extension| extension.to_str());
+    let extension = path.extension().and_then(OsStr::to_str);
     let built_in: &'static [Language] = &BUILT_IN;
     extra
         .iter()
@@ -156,7 +157,7 @@ fn built_in(
     block: &[(&str, &str)],
     quotes: &[(&str, Text)],
 ) -> Language {
-    let owned = |marks: &[&str]| marks.iter().map(|mark| mark.to_string()).collect();
+    let owned = |marks: &[&str]| marks.iter().map(ToString::to_string).collect();
     let quotes = quotes
         .iter()
         .map(|&(mark, text)| Quote {

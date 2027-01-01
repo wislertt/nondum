@@ -25,7 +25,7 @@
     "scripts": {
         "build": "tsc -p tsconfig.json",
         "typecheck-tests": "tsc -p tsconfig.test.json",
-        "test": "bun run build && bun run typecheck-tests && node --test \"tests/**/*.test.ts\""
+        "test": "bun run build --inlineSourceMap && bun run typecheck-tests && mkdir -p coverage && cd .. && node --test --enable-source-maps --experimental-test-coverage --test-coverage-exclude=\"nodejs/{tests,scripts}/**\" --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=nodejs/coverage/lcov.info \"nodejs/tests/**/*.test.ts\""
     },
     "devDependencies": {
         "@types/node": "^22.20.8",

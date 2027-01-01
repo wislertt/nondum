@@ -1,4 +1,3 @@
-from scripts.bakefile.mixins.coverage import NoCoverageServicesMixin
 from scripts.bakefile.mixins.crate import CrateMixin
 from scripts.bakefile.mixins.nightly import NightlyToolchainMixin
 from scripts.bakefile.mixins.npm import NpmMixin
@@ -11,7 +10,6 @@ __all__ = [
     "CargoTestMixin",
     "CrateMixin",
     "NightlyToolchainMixin",
-    "NoCoverageServicesMixin",
     "NpmMixin",
     "RootPythonLintMixin",
     "RootPythonTestMixin",

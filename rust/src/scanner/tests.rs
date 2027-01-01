@@ -220,7 +220,7 @@ fn placed(file: &str, source: &str) -> Vec<(usize, usize, bool, bool, Vec<String
 }
 
 fn text(lines: &[&str]) -> Vec<String> {
-    lines.iter().map(|line| line.to_string()).collect()
+    lines.iter().map(ToString::to_string).collect()
 }
 
 #[test]
@@ -289,7 +289,7 @@ fn odd_input_does_not_crash(#[case] file: &str) {
 
 #[test]
 fn an_extra_language_comes_before_the_built_in_ones() {
-    let owned = |marks: &[&str]| marks.iter().map(|m| m.to_string()).collect::<Vec<_>>();
+    let owned = |marks: &[&str]| marks.iter().map(ToString::to_string).collect::<Vec<_>>();
     let pair = |open: &str, close: &str| (open.to_string(), close.to_string());
     let nix = Language::new(
         owned(&["nix", "md"]),
@@ -324,7 +324,7 @@ fn a_language_that_can_never_match_is_refused(
     #[case] strings: &[&str],
     #[case] says: &str,
 ) {
-    let owned = |marks: &[&str]| marks.iter().map(|m| m.to_string()).collect::<Vec<_>>();
+    let owned = |marks: &[&str]| marks.iter().map(ToString::to_string).collect::<Vec<_>>();
     let block = block
         .iter()
         .map(|(open, close)| (open.to_string(), close.to_string()))

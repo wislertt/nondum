@@ -1,5 +1,11 @@
 from bakelib import PythonSpace, RustSpace, TestStep, TestSteps
 
+# llvm, unlike ptrace, counts the program the tests start; other flags need their own target folder
+CARGO_COVERAGE = (
+    "cargo tarpaulin --engine llvm --target-dir target/tarpaulin "
+    "--out Xml --output-dir coverage --timeout 600 --skip-clean --implicit-test-threads"
+)
+
 
 class CargoTestMixin(RustSpace):
     def _get_test_steps(self, **options: object) -> TestSteps:
@@ -9,9 +15,9 @@ class CargoTestMixin(RustSpace):
             .add(
                 {
                     "cargo-test": TestStep(
-                        lambda: self._rust_run("cargo test"),
+                        lambda: self.ctx.run(CARGO_COVERAGE),
                         at="test",
-                        help="Run the crate's tests",
+                        help="Run the crate's tests and write their coverage",
                     )
                 }
             )

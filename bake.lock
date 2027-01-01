@@ -16,11 +16,11 @@ hash = "sha256:89c8754d8c550f22ba84f710b9e860a8fe7f241159a7a674e04f34acdf39afbe"
 
 [managed-content.".github/workflows/cd.yml"]
 template = "bakelib.spaces.github_actions:cd.yml"
-hash = "sha256:3afbe6eef6ce88a4faef62cd1facf6034dab0ec3210cdf7ca77b455f04e4d96a"
+hash = "sha256:21654aea12af517b060924094109062c3de205612dac67a00bf545e5431fcb14"
 
 [managed-content.".github/workflows/ci.yml"]
 template = "bakelib.spaces.github_actions:ci.yml"
-hash = "sha256:1fa5b7247e57a23ce39ade578e4faf2abbba81e556b96c9c1cd9e8331c8a5caf"
+hash = "sha256:2ca4677a37c336f8f330de706e726564da60eb727ba24cd2bf6016ddefa47755"
 editable.deploy_without_env = "    deploy-crates-dry-run:\n        name: deploy-crates-dry-run\n        needs: [zerv-versioning, check-pre-release]\n        if: ${{ needs.check-pre-release.outputs.is_valid != 'true' }}\n        permissions:\n            contents: read\n        uses: $/.github/workflows/deploy-crates.yml\n        with:\n            version: ${{ fromJson(needs.zerv-versioning.outputs.versions).semver }}\n            dry_run: true\n"
 
 [managed-content.".github/workflows/deploy-crates.yml"]
@@ -45,7 +45,7 @@ hash = "sha256:9377b70f41d3f50a82aff94246f213aa475e82233180c08469f42c356b08737b"
 
 [managed-content.".github/workflows/test.yml"]
 template = "bakelib.spaces.github_actions:test.yml"
-hash = "sha256:ca6df10950d6b421a56e1d0362094a5fe8caeba5898a16450ae7b8380344d09a"
+hash = "sha256:d35dff9662ec489424cec6ea0ca8e8c5172ba88d027ddcf0627f42816342a8e3"
 
 [managed-content.".gitignore"]
 template = "bakelib.spaces.base:gitignore"
@@ -94,8 +94,8 @@ editable.body = "- Keep the CLI the only interface, with no library API for Rust
 
 [managed-content."CONTRIBUTING.md"]
 template = "bakelib.factories:contributing.md"
-hash = "sha256:e23f843e03cb6c8f9c887fe92e5f91d1452d3831fa610e4468d63c4e5db49d64"
-editable.repo = "- Run the program from source: `cargo run -- --version`.\n- `bake test` runs every test of the crate, of the npm package (`nodejs/`) and of the release tooling (`tests/`), as CI does.\n- Read `docs/reference/npm.md` before changing `nodejs/` or how npm gets its packages.\n"
+hash = "sha256:08908748edba9529d776323b60cd29a09fd54e25759e1deef0bd8fe07114bb23"
+editable.repo = "- Run the program from source: `cargo run -- --version`.\n- `bake test` runs every test of the crate, of the npm package (`nodejs/`) and of the release tooling (`tests/`), as CI does. It writes coverage to `coverage/cobertura.xml` and `nodejs/coverage/lcov.info`, which CI uploads to Codecov and SonarQube Cloud.\n- Read `docs/reference/npm.md` before changing `nodejs/` or how npm gets its packages.\n"
 
 [managed-content."GLOSSARY-MAP.md"]
 template = "bakelib.factories:glossary-map.md"

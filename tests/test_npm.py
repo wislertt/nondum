@@ -115,9 +115,10 @@ def test_the_rehearsal_refuses_another_version_or_a_lost_exit_code(
     monkeypatch: pytest.MonkeyPatch, version: str, lint_code: int
 ) -> None:
     _answer(monkeypatch, _installed(version, lint_code))
+    bakebook = _Bakebook()
 
     with context(), pytest.raises(typer.Exit):
-        _Bakebook()._npm_rehearse("http://127.0.0.1:1/", "1.2.3")
+        bakebook._npm_rehearse("http://127.0.0.1:1/", "1.2.3")
 
 
 def _jobs(workflow: str) -> dict[str, Any]:

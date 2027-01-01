@@ -9,14 +9,15 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 fail() {
-    echo "::error::$1" >&2
+    local message=$1
+    echo "::error::$message" >&2
     exit 1
 }
 
 check() {
     found=0
     nondum list --check --today "$today" "$@" || found=$?
-    [ "$found" -le 1 ] || fail "nondum list --check could not run (exit code $found)"
+    [[ "$found" -le 1 ]] || fail "nondum list --check could not run (exit code $found)"
 }
 
 # A person's issue that quotes our text has another author, and a pull request is no reminder.
@@ -39,8 +40,9 @@ send() {
 }
 
 close() {
-    send PATCH "$issues/$1" --arg reason "$2" '{state: "closed", state_reason: $reason}'
-    echo "Closed issue $1 ($2)"
+    local number=$1 reason=$2
+    send PATCH "$issues/$number" --arg reason "$reason" '{state: "closed", state_reason: $reason}'
+    echo "Closed issue $number ($reason)"
 }
 
 case "$STRICT" in
@@ -51,9 +53,9 @@ esac
 check --format github > "$work/text"
 ours=$(our_open_issues)
 
-if [ -s "$work/text" ]; then
+if [[ -s "$work/text" ]]; then
     { echo "$mark" && cat "$work/text"; } > "$work/body"
-    if [ -z "$ours" ]; then
+    if [[ -z "$ours" ]]; then
         send POST "$issues" --arg title "$title" --rawfile body "$work/body" \
             '{title: $title, body: $body}'
         echo "Opened issue $(jq .number "$work/answer")"
@@ -72,8 +74,8 @@ else
     echo "Nothing to remind of"
 fi
 
-if [ "$STRICT" = true ]; then
+if [[ "$STRICT" = true ]]; then
     # With the other levels lowered, only an overdue marker is still an error.
     check --unscheduled info --ready info --syntax info > "$work/overdue"
-    [ "$found" -eq 0 ] || fail "A marker is overdue: see the issue"
+    [[ "$found" -eq 0 ]] || fail "A marker is overdue: see the issue"
 fi

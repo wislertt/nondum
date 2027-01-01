@@ -25,7 +25,9 @@ const LAUNCHER = join(PACKAGE_DIR, MANIFEST.bin.nondum)
 const POSIX_ONLY = { skip: process.platform === "win32" }
 
 const host = platformTarget(process.platform, process.arch, hostLibc())
-assert.ok(host, `no platform package for ${process.platform}-${process.arch}`)
+if (host === undefined) {
+    throw new Error(`no platform package for ${process.platform}-${process.arch}`)
+}
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), "nondum-cli-")))
 after(() => rmSync(root, { recursive: true, force: true }))
