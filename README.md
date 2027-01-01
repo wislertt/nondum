@@ -163,7 +163,7 @@ What is wrong with the syntax: nondum lint
 
 ### list --check: the dates and the syntax
 
-`list --check` is the list with a level on each marker: `error`, `warn` or `info`. A deferred marker has none. Each message about the syntax stands on a line of its own, above the place.
+`list --check` is the list with a level on each marker: `error`, `warn` or `info`. A deferred marker has none. Each message about the syntax stands on a line of its own, above the place. A marker with a syntax error that is also overdue or ready says so on a line below them.
 
 ```console
 $ nondum list --check --today 2027-03-01
