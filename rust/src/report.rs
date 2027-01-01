@@ -136,7 +136,7 @@ fn relative(path: &Path, here: &Path) -> String {
 }
 
 fn judge(path: &str, marker: Marker, config: &Config, today: Date, flags: Levels) -> Found {
-    let levels = config.levels;
+    let levels = config.levels_of(&marker.word, flags);
     let problem = |level: Level, message: String, bad_date: bool| Problem {
         path: path.to_string(),
         line: marker.line,
@@ -168,7 +168,7 @@ fn judge(path: &str, marker: Marker, config: &Config, today: Date, flags: Levels
             .map(|(message, bad_date)| (format!("{word}: {message}"), bad_date))
             .collect()
     };
-    let syntax_level = flags.syntax.or(levels.syntax).unwrap_or(DEFAULT_SYNTAX);
+    let syntax_level = levels.syntax.unwrap_or(DEFAULT_SYNTAX);
     let syntax = messages
         .into_iter()
         .map(|(message, bad_date)| problem(syntax_level, message, bad_date))
@@ -180,18 +180,15 @@ fn judge(path: &str, marker: Marker, config: &Config, today: Date, flags: Levels
     let date = match marker.state(today) {
         State::Deferred => None,
         State::Unscheduled => Some((
-            flags
-                .unscheduled
-                .or(levels.unscheduled)
-                .unwrap_or(DEFAULT_UNSCHEDULED),
+            levels.unscheduled.unwrap_or(DEFAULT_UNSCHEDULED),
             "unscheduled".to_string(),
         )),
         State::Ready => marker.remind_on.map(|day| {
-            let level = flags.ready.or(levels.ready).unwrap_or(DEFAULT_READY);
+            let level = levels.ready.unwrap_or(DEFAULT_READY);
             (level, format!("ready since {day}"))
         }),
         State::Overdue => marker.due.map(|due| {
-            let level = flags.overdue.or(levels.overdue).unwrap_or(DEFAULT_OVERDUE);
+            let level = levels.overdue.unwrap_or(DEFAULT_OVERDUE);
             (level, format!("overdue, due {due}"))
         }),
     }

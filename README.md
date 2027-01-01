@@ -265,6 +265,7 @@ jobs:
 forbidden = ["FIXME", "HACK", "XXX"]
 exclude = ["vendor/"] # as in .gitignore, from this file's folder
 due_days = 14
+require = ["owner"] # of every marker: owner, defer, due or link
 
 [levels] # a flag wins
 unscheduled = "info"
@@ -276,15 +277,15 @@ syntax = "error" # lower it to adopt nondum in a repo full of old TODOs
 
 [markers.WAITING]
 due_days = 30
+require = ["owner", "defer", "link"] # in place of the top one
+levels = { unscheduled = "error" } # only what differs
 
 [markers.SOMEDAY]
 due = false # no due date unless written
+require = []
 
 [owners]
 ana = { github = "ana-example" } # who `--format github` mentions
-
-[require] # owner, defer, due or link
-WAITING = ["defer", "link"]
 
 [languages.nix] # a language of your own, or other marks for a known one
 extensions = ["nix"]
@@ -293,7 +294,7 @@ block = [["/*", "*/"]]
 strings = ["\""]
 ```
 
-An unknown key is an error, and so is a word that is both a marker and forbidden.
+A flag wins over a marker's own level, which wins over `[levels]`. An unknown key is an error, and so is a word that is both a marker and forbidden.
 
 ## Which files are read
 

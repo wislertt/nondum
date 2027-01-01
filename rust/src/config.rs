@@ -44,6 +44,17 @@ pub struct Levels {
     pub syntax: Option<Level>,
 }
 
+impl Levels {
+    fn or(self, other: Self) -> Self {
+        Self {
+            unscheduled: self.unscheduled.or(other.unscheduled),
+            ready: self.ready.or(other.ready),
+            overdue: self.overdue.or(other.overdue),
+            syntax: self.syntax.or(other.syntax),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Field {
@@ -61,7 +72,9 @@ pub struct Config {
     /// Owner to GitHub login.
     pub github: BTreeMap<String, String>,
     pub languages: Vec<Language>,
-    pub levels: Levels,
+    levels: Levels,
+    /// Only what a marker sets itself.
+    marker_levels: BTreeMap<String, Levels>,
     root: PathBuf,
     exclude: Gitignore,
 }
@@ -75,7 +88,7 @@ struct Written {
     levels: Levels,
     markers: Option<BTreeMap<String, WrittenMarker>>,
     owners: BTreeMap<String, Owner>,
-    require: BTreeMap<String, Vec<Field>>,
+    require: Vec<Field>,
     languages: BTreeMap<String, WrittenLanguage>,
 }
 
@@ -84,6 +97,8 @@ struct Written {
 struct WrittenMarker {
     due: Option<bool>,
     due_days: Option<u32>,
+    require: Option<Vec<Field>>,
+    levels: Levels,
 }
 
 #[derive(Deserialize)]
@@ -148,20 +163,20 @@ impl Config {
         if let Some(word) = written.forbidden.iter().find(|w| markers.contains_key(*w)) {
             return Err(format!("`{word}` is both a marker and forbidden"));
         }
-        if let Some(word) = written.require.keys().find(|w| !markers.contains_key(*w)) {
-            return Err(format!("[require] names `{word}`, which is not a marker"));
-        }
         let due_days = written.due_days.unwrap_or(DEFAULT_DUE_DAYS);
-        let mut rules: Rules = markers
-            .into_iter()
-            .map(|(word, marker)| {
-                let rule = DueRule {
-                    days: marker.due_days.unwrap_or(due_days),
-                    from_defer: marker.due.unwrap_or(true),
-                };
-                (word, rule)
-            })
-            .collect();
+        let mut rules = Rules::new();
+        let mut require = BTreeMap::new();
+        let mut marker_levels = BTreeMap::new();
+        for (word, marker) in markers {
+            let rule = DueRule {
+                days: marker.due_days.unwrap_or(due_days),
+                from_defer: marker.due.unwrap_or(true),
+            };
+            rules.insert(word.clone(), rule);
+            let fields = marker.require.unwrap_or_else(|| written.require.clone());
+            require.insert(word.clone(), fields);
+            marker_levels.insert(word, marker.levels);
+        }
         for word in &written.forbidden {
             let rule = DueRule {
                 days: due_days,
@@ -210,13 +225,20 @@ impl Config {
         Ok(Self {
             rules,
             forbidden: written.forbidden,
-            require: written.require,
+            require,
             github,
             languages,
             levels: written.levels,
+            marker_levels,
             root: root.to_path_buf(),
             exclude,
         })
+    }
+
+    /// A flag wins, then the marker's own level, then `[levels]`.
+    pub fn levels_of(&self, word: &str, flags: Levels) -> Levels {
+        let own = self.marker_levels.get(word).copied().unwrap_or_default();
+        flags.or(own).or(self.levels)
     }
 
     pub fn excludes(&self, path: &Path, is_folder: bool) -> bool {

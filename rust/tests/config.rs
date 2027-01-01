@@ -27,10 +27,9 @@ fn forbidden_words_and_required_fields_are_errors() {
         "nondum.toml",
         r#"forbidden = ["FIXME"]
 [markers.TODO]
+require = ["owner", "due"]
 [markers.WAITING]
-[require]
-TODO = ["owner", "due"]
-WAITING = ["defer", "link"]
+require = ["defer", "link"]
 "#,
     )
     .file(
@@ -112,6 +111,62 @@ fn a_level_comes_from_the_file_and_a_flag_wins() {
 }
 
 #[test]
+fn a_markers_own_require_takes_the_place_of_the_top_one() {
+    let repo = Repo::new("config-require");
+    repo.file(
+        "nondum.toml",
+        r#"require = ["owner"]
+[markers.TODO]
+[markers.WAITING]
+require = ["link"]
+[markers.SOMEDAY]
+require = []
+"#,
+    )
+    .file("a.rs", "// TODO: x\n\n// WAITING: x\n\n// SOMEDAY: x\n");
+
+    let run = repo.run(&["lint"]);
+
+    assert_eq!(
+        run.stdout,
+        "a.rs:1: error: TODO: an owner is required\n\
+         a.rs:3: error: WAITING: a link is required\n\
+         \n\
+         2 errors, 0 warnings, 0 info. Files checked: 2.\n",
+        "{}",
+        run.stderr
+    );
+}
+
+#[test]
+fn a_markers_own_level_beats_the_file_and_a_flag_beats_both() {
+    let repo = Repo::new("config-marker-levels");
+    repo.file(
+        "nondum.toml",
+        r#"[levels]
+unscheduled = "warn"
+[markers.TODO]
+[markers.WAITING]
+levels = { unscheduled = "error", syntax = "info" }
+"#,
+    )
+    .file("a.rs", "// TODO: x\n\n// WAITING: x\n\n// WAITING x\n");
+
+    let own = repo.run(&["check", "--today", TODAY]);
+    let flag = repo.run(&["check", "--today", TODAY, "--unscheduled", "info"]);
+
+    assert_eq!(own.code, 1, "{}", own.stderr);
+    for line in [
+        "a.rs:1: warn: TODO: unscheduled",
+        "a.rs:3: error: WAITING: unscheduled",
+        "a.rs:5: info: WAITING: no `:`",
+    ] {
+        assert!(own.stdout.contains(line), "{}", own.stdout);
+    }
+    assert_eq!(flag.code, 0, "{}", flag.stdout);
+}
+
+#[test]
 fn the_file_is_found_upwards_from_each_path_to_the_git_root() {
     let repo = Repo::new("config-upwards");
     repo.file("nondum.toml", "forbidden = [\"XXX\"]\n")
@@ -169,8 +224,10 @@ fn a_github_login_may_hold_an_underscore() {
     "both a marker and forbidden"
 )]
 #[case("[markers.todo]", "not a marker word")]
-#[case("[require]\nWAITING = [\"link\"]", "not a marker")]
-#[case("[require]\nTODO = [\"title\"]", "title")]
+#[case("[require]\nTODO = [\"link\"]", "require")]
+#[case("require = [\"title\"]", "title")]
+#[case("[markers.TODO]\nrequire = [\"title\"]", "title")]
+#[case("[markers.TODO]\nlevels = { late = \"warn\" }", "late")]
 #[case("forbidden = ", "nondum.toml")]
 fn a_wrong_config_cannot_run(
     #[context] context: Context,
