@@ -251,8 +251,8 @@ impl<'a> Row<'a> {
             };
             messages.extend(one.syntax.iter().map(|problem| plain(short(problem))));
             let came = matches!(one.marker.state(today), State::Overdue | State::Ready);
-            // Any other date shows only above the syntax level, to say why the level is what it is.
-            if let Some(date) = date.filter(|problem| came || Some(problem.level) > syntax) {
+            let raises_level = |problem: &&Problem| Some(problem.level) > syntax;
+            if let Some(date) = date.filter(|problem| came || raises_level(problem)) {
                 let title = format!(": {}", one.marker.title);
                 let what = short(date);
                 messages.push(plain(what.strip_suffix(&title).unwrap_or(what)));
