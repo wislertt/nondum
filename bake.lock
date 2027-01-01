@@ -20,7 +20,7 @@ hash = "sha256:21654aea12af517b060924094109062c3de205612dac67a00bf545e5431fcb14"
 
 [managed-content.".github/workflows/ci.yml"]
 template = "bakelib.spaces.github_actions:ci.yml"
-hash = "sha256:2ca4677a37c336f8f330de706e726564da60eb727ba24cd2bf6016ddefa47755"
+hash = "sha256:bf1659a4ebf29c549034a77ca6d3cd517da9589655aabd044f4b3e0b2c30353a"
 editable.deploy_without_env = "    deploy-crates-dry-run:\n        name: deploy-crates-dry-run\n        needs: [zerv-versioning, check-pre-release]\n        if: ${{ needs.check-pre-release.outputs.is_valid != 'true' }}\n        permissions:\n            contents: read\n        uses: $/.github/workflows/deploy-crates.yml\n        with:\n            version: ${{ fromJson(needs.zerv-versioning.outputs.versions).semver }}\n            dry_run: true\n"
 
 [managed-content.".github/workflows/deploy-crates.yml"]

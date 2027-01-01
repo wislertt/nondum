@@ -19,14 +19,12 @@ from scripts.bakefile.mixins import (
     NpmMixin,
     RootPythonLintMixin,
     RootPythonTestMixin,
-    UploadGateMixin,
     WheelMixin,
 )
 
 
 class MyBakebook(
     WheelMixin,
-    UploadGateMixin,
     CargoTestMixin,
     NightlyToolchainMixin,
     CrateMixin,

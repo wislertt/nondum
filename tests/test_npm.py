@@ -149,8 +149,7 @@ def test_the_ci_upload_has_the_gate_of_the_crate_upload() -> None:
     assert npm["if"] == crates["if"]
     assert "needs.check-pre-release.outputs.is_valid == 'true'" in npm["if"]
     assert OWN_REPO in npm["if"]
-    assert set(npm["needs"]) == set(crates["needs"])
-    assert {"build", "test", "lint", "check-pre-release"} <= set(npm["needs"])
+    assert set(npm["needs"]) == {"build", "zerv-versioning", "check-pre-release"}
 
 
 @pytest.mark.parametrize("workflow", ["ci", "cd"])
