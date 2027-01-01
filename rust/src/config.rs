@@ -17,7 +17,7 @@ pub const DEFAULT_READY: Level = Level::Warn;
 pub const DEFAULT_OVERDUE: Level = Level::Error;
 pub const DEFAULT_SYNTAX: Level = Level::Error;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, ValueEnum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize, ValueEnum)]
 #[serde(rename_all = "lowercase")]
 pub enum Level {
     Info,

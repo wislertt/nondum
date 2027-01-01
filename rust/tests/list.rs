@@ -11,8 +11,13 @@ const CODE: &str = "\
 // TODO wrong
 ";
 
+fn head(left: &str, timing: &str) -> String {
+    let space = 80 - left.chars().count();
+    format!("{left}{timing:>space$}\n")
+}
+
 #[test]
-fn one_line_each_overdue_ready_deferred_unscheduled_each_by_date() {
+fn two_lines_each_syntax_error_overdue_ready_unscheduled_deferred_each_by_date() {
     let repo = Repo::new("list-order");
     repo.file("a.rs", CODE);
 
@@ -21,15 +26,25 @@ fn one_line_each_overdue_ready_deferred_unscheduled_each_by_date() {
     assert_eq!(run.code, 0, "{}", run.stderr);
     assert_eq!(
         run.stdout,
-        "a.rs:5  45 days late  HACK  long overdue  ana\n\
-         a.rs:3  5 days left   TODO  started lately  bo\n\
-         a.rs:4  in 31 days    TODO  sooner\n\
-         a.rs:2  in 61 days    TODO  later  ana\n\
-         a.rs:1  unscheduled   TODO  no date\n\
-         a.rs:6  unscheduled   TODO  wrong\n  \
-           error: TODO: no `:` before the title\n\
-         \n\
-         6 markers: 1 overdue, 1 ready, 2 deferred, 2 unscheduled. Files checked: 1.\n"
+        [
+            head("● TODO  wrong", "syntax error"),
+            "  a.rs:6\n\n".to_string(),
+            head("● HACK  long overdue", "45 days late"),
+            "  ana · a.rs:5\n\n".to_string(),
+            head("● TODO  started lately", "5 days left"),
+            "  bo · a.rs:3\n\n".to_string(),
+            head("● TODO  no date", "unscheduled"),
+            "  a.rs:1\n\n".to_string(),
+            head("○ TODO  sooner", "in 31 days"),
+            "  a.rs:4\n\n".to_string(),
+            head("○ TODO  later", "in 61 days"),
+            "  ana · a.rs:2\n\n".to_string(),
+            "6 markers: 1 syntax error, 1 overdue, 1 ready, 1 unscheduled, 2 deferred. \
+             Files checked: 1.\n\
+             What is wrong with the syntax: nondum lint\n"
+                .to_string(),
+        ]
+        .concat()
     );
 }
 
@@ -55,16 +70,105 @@ fn days_read_well_at_zero_and_one_and_without_a_due_date() {
 
     assert_eq!(
         run.stdout,
-        "a.rs:1  1 day late       TODO     a\n\
-         a.rs:2  due today        TODO     b\n\
-         a.rs:3  1 day left       TODO     c\n\
-         a.rs:5  ready for 1 day  SOMEDAY  e\n\
-         a.rs:6  ready today      SOMEDAY  f\n\
-         a.rs:4  in 1 day         TODO     d\n\
-         a.rs:7  unscheduled      TODO     (no title)\n  \
-           error: TODO: the title is missing\n\
-         \n\
-         7 markers: 1 overdue, 4 ready, 1 deferred, 1 unscheduled. Files checked: 2.\n"
+        [
+            head("● TODO  (no title)", "syntax error"),
+            "  a.rs:7\n\n".to_string(),
+            head("● TODO  a", "1 day late"),
+            "  a.rs:1\n\n".to_string(),
+            head("● TODO  b", "due today"),
+            "  a.rs:2\n\n".to_string(),
+            head("● TODO  c", "1 day left"),
+            "  a.rs:3\n\n".to_string(),
+            head("● SOMEDAY  e", "ready for 1 day"),
+            "  a.rs:5\n\n".to_string(),
+            head("● SOMEDAY  f", "ready today"),
+            "  a.rs:6\n\n".to_string(),
+            head("○ TODO  d", "in 1 day"),
+            "  a.rs:4\n\n".to_string(),
+            "7 markers: 1 syntax error, 1 overdue, 4 ready, 1 deferred. Files checked: 2.\n\
+             What is wrong with the syntax: nondum lint\n"
+                .to_string(),
+        ]
+        .concat()
+    );
+}
+
+#[test]
+fn a_syntax_error_stands_first_and_due_still_goes_by_the_dates() {
+    let repo = Repo::new("list-syntax");
+    repo.file(
+        "a.rs",
+        "// TODO(2027-01-01): fine\n// TODO(2027-01-01) late and wrong\n// TODO wrong\n",
+    );
+
+    let run = repo.run(&["list", "--today", TODAY, "--due", "--syntax", "warn"]);
+
+    assert_eq!(
+        run.stdout,
+        [
+            head("● TODO  late and wrong", "syntax error"),
+            "  a.rs:2\n\n".to_string(),
+            head("● TODO  fine", "45 days late"),
+            "  a.rs:1\n\n".to_string(),
+            "2 markers: 1 syntax error, 1 overdue. Files checked: 1.\n\
+             What is wrong with the syntax: nondum lint\n"
+                .to_string(),
+        ]
+        .concat()
+    );
+}
+
+#[test]
+fn the_body_stands_between_the_two_lines_only_when_asked() {
+    let repo = Repo::new("list-body");
+    repo.file(
+        "a.rs",
+        "// TODO(ana): one\n// first line\n//   second line\n",
+    );
+
+    let plain = repo.run(&["list"]);
+    let full = repo.run(&["list", "--body"]);
+
+    assert!(!plain.stdout.contains("first line"), "{}", plain.stdout);
+    assert!(
+        full.stdout.starts_with(
+            &[
+                head("● TODO  one", "unscheduled"),
+                "  first line\n  second line\n  ana · a.rs:1\n".to_string(),
+            ]
+            .concat()
+        ),
+        "{}",
+        full.stdout
+    );
+}
+
+#[test]
+fn json_always_has_the_body_so_it_refuses_the_flag() {
+    let repo = Repo::new("list-body-json");
+
+    let run = repo.run(&["list", "--body", "--format", "json"]);
+
+    assert_eq!(run.code, 2);
+    assert_eq!(run.stdout, "");
+    assert!(run.stderr.contains("--body"), "{}", run.stderr);
+}
+
+#[test]
+fn a_pipe_cuts_nothing_and_a_long_title_pushes_the_timing() {
+    let repo = Repo::new("list-long");
+    let long = "word ".repeat(30);
+    let long = long.trim_end();
+    repo.file("a.rs", &format!("// TODO: {long}\n// {long}\n"));
+
+    let run = repo.run(&["list", "--body"]);
+
+    assert!(
+        run.stdout.starts_with(&format!(
+            "● TODO  {long}  unscheduled\n  {long}\n  a.rs:1\n"
+        )),
+        "{}",
+        run.stdout
     );
 }
 
@@ -95,7 +199,7 @@ fn filters_narrow_the_list() {
         assert_eq!(run.code, 0, "{}", run.stderr);
         run.stdout
             .lines()
-            .filter(|line| line.starts_with("a.rs:"))
+            .filter(|line| line.contains("a.rs:"))
             .count()
     };
 
@@ -117,15 +221,17 @@ fn several_paths_may_be_several_repos() {
 
     let run = repo.run(&["list", "one", "two"]);
 
-    assert!(
-        run.stdout.starts_with(
-            "one/a.rs:1  unscheduled  NOTE  theirs\n\
-             two/b.rs:2  unscheduled  TODO  theirs\n"
-        ),
-        "{}",
-        run.stdout
+    assert_eq!(
+        run.stdout,
+        [
+            head("● NOTE  theirs", "unscheduled"),
+            "  one/a.rs:1\n\n".to_string(),
+            head("● TODO  theirs", "unscheduled"),
+            "  two/b.rs:2\n\n".to_string(),
+            "2 markers: 2 unscheduled. Files checked: 3.\n".to_string(),
+        ]
+        .concat()
     );
-    assert!(run.stdout.contains("2 markers:"), "{}", run.stdout);
 }
 
 #[test]
@@ -143,6 +249,7 @@ fn a_pipe_gets_no_colour_even_when_colour_is_forced() {
 
     for args in [
         &["list"][..],
+        &["list", "--body", "--group-by", "status"],
         &["list", "--format", "json"],
         &["check"],
         &["check", "--format", "json"],
@@ -159,11 +266,15 @@ fn a_pipe_gets_no_colour_even_when_colour_is_forced() {
 #[test]
 fn a_terminal_escape_in_a_title_is_not_printed() {
     let repo = Repo::new("list-escape");
-    repo.file("a.rs", "// TODO: red \u{1b}[31m\rdone\n");
+    repo.file("a.rs", "// TODO: red \u{1b}[31m\rdone\n// body \u{9b}2J\n");
 
-    let run = repo.run(&["list"]);
+    let run = repo.run(&["list", "--body"]);
 
-    assert!(!run.stdout.contains(['\u{1b}', '\r']), "{:?}", run.stdout);
+    assert!(
+        !run.stdout.contains(['\u{1b}', '\u{9b}', '\r']),
+        "{:?}",
+        run.stdout
+    );
     assert!(run.stdout.contains("done"), "{:?}", run.stdout);
 }
 
@@ -182,47 +293,54 @@ fn grouped(by: &str) -> String {
     run.stdout
 }
 
-const TOTAL: &str = "4 markers: 1 overdue, 1 ready, 1 deferred, 1 unscheduled. Files checked: 2.\n";
+const TOTAL: &str = "4 markers: 1 syntax error, 1 overdue, 1 ready, 1 deferred. Files checked: 2.\n\
+                     What is wrong with the syntax: nondum lint\n";
+
+fn overdue() -> String {
+    head("● HACK  long overdue", "45 days late") + "  bo · b.rs:2\n"
+}
+
+fn ready() -> String {
+    head("● TODO  started lately", "5 days left") + "  ana · a.rs:1\n"
+}
+
+fn deferred() -> String {
+    head("○ TODO  sooner", "in 31 days") + "  b.rs:1\n"
+}
+
+fn wrong() -> String {
+    head("● TODO  wrong", "syntax error") + "  b.rs:3\n"
+}
+
+fn groups(groups: &[(&str, &[String])]) -> String {
+    let blocks: Vec<String> = groups
+        .iter()
+        .map(|(heading, markers)| format!("{heading}\n\n{}", markers.join("\n")))
+        .collect();
+    format!("{}\n{TOTAL}", blocks.join("\n"))
+}
 
 #[test]
 fn groups_by_status_stand_in_the_order_of_the_states() {
     assert_eq!(
         grouped("status"),
-        format!(
-            "Overdue (1)\n\
-             b.rs:2  45 days late  HACK  long overdue  bo\n\
-             \n\
-             Ready (1)\n\
-             a.rs:1  5 days left   TODO  started lately  ana\n\
-             \n\
-             Deferred (1)\n\
-             b.rs:1  in 31 days    TODO  sooner\n\
-             \n\
-             Unscheduled (1)\n\
-             b.rs:3  unscheduled   TODO  wrong\n  \
-               error: TODO: no `:` before the title\n\
-             \n\
-             {TOTAL}"
-        )
+        groups(&[
+            ("Syntax error 1", &[wrong()]),
+            ("Overdue 1", &[overdue()]),
+            ("Ready 1", &[ready()]),
+            ("Deferred 1", &[deferred()]),
+        ])
     );
 }
 
 #[test]
-fn groups_by_marker_stand_by_name_with_one_padding_over_all() {
+fn groups_by_marker_stand_by_name() {
     assert_eq!(
         grouped("marker"),
-        format!(
-            "HACK (1)\n\
-             b.rs:2  45 days late  HACK  long overdue  bo\n\
-             \n\
-             TODO (3)\n\
-             a.rs:1  5 days left   TODO  started lately  ana\n\
-             b.rs:1  in 31 days    TODO  sooner\n\
-             b.rs:3  unscheduled   TODO  wrong\n  \
-               error: TODO: no `:` before the title\n\
-             \n\
-             {TOTAL}"
-        )
+        groups(&[
+            ("HACK 1", &[overdue()]),
+            ("TODO 3", &[wrong(), ready(), deferred()]),
+        ])
     );
 }
 
@@ -230,20 +348,11 @@ fn groups_by_marker_stand_by_name_with_one_padding_over_all() {
 fn groups_by_owner_put_markers_without_one_last() {
     assert_eq!(
         grouped("owner"),
-        format!(
-            "ana (1)\n\
-             a.rs:1  5 days left   TODO  started lately  ana\n\
-             \n\
-             bo (1)\n\
-             b.rs:2  45 days late  HACK  long overdue  bo\n\
-             \n\
-             No owner (2)\n\
-             b.rs:1  in 31 days    TODO  sooner\n\
-             b.rs:3  unscheduled   TODO  wrong\n  \
-               error: TODO: no `:` before the title\n\
-             \n\
-             {TOTAL}"
-        )
+        groups(&[
+            ("ana 1", &[ready()]),
+            ("bo 1", &[overdue()]),
+            ("No owner 2", &[wrong(), deferred()]),
+        ])
     );
 }
 
@@ -251,18 +360,10 @@ fn groups_by_owner_put_markers_without_one_last() {
 fn groups_by_file_stand_by_path() {
     assert_eq!(
         grouped("file"),
-        format!(
-            "a.rs (1)\n\
-             a.rs:1  5 days left   TODO  started lately  ana\n\
-             \n\
-             b.rs (3)\n\
-             b.rs:2  45 days late  HACK  long overdue  bo\n\
-             b.rs:1  in 31 days    TODO  sooner\n\
-             b.rs:3  unscheduled   TODO  wrong\n  \
-               error: TODO: no `:` before the title\n\
-             \n\
-             {TOTAL}"
-        )
+        groups(&[
+            ("a.rs 1", &[ready()]),
+            ("b.rs 3", &[wrong(), overdue(), deferred()]),
+        ])
     );
 }
 

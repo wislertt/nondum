@@ -89,8 +89,8 @@ editable.rules = "- During work, run only the related test: `cargo test --test c
 
 [managed-content."CODING_STANDARDS.md"]
 template = "bakelib.factories:coding-standards.md"
-hash = "sha256:0e945ba888bca635bfdbc2a1340af5481904a83e4b516327be684cc5934685df"
-editable.body = "- Keep the CLI the only interface, with no library API for Rust, Python or JavaScript. An API is a second promise to keep.\n- Add a runtime dependency only from this list: clap, ignore, serde, serde_json, toml, jiff. Write small needs ourselves.\n- Pass \"today\" into the scanner and the parser; never read the clock inside them. A test then fixes the date.\n- When a case is ambiguous, report the marker. A missed reminder is worse than a false one.\n- Treat a repository's own rules as its config; they never shape the design.\n- Use made-up text in tests.\n"
+hash = "sha256:a5b9511cb82e3038e23eeda943f862446b698a2d61ebd591188f85a1a63b9abf"
+editable.body = "- Keep the CLI the only interface, with no library API for Rust, Python or JavaScript. An API is a second promise to keep.\n- Add a runtime dependency only from this list: clap, ignore, serde, serde_json, toml, jiff, terminal_size. Write small needs ourselves.\n- Pass \"today\" into the scanner and the parser; never read the clock inside them. A test then fixes the date.\n- When a case is ambiguous, report the marker. A missed reminder is worse than a false one.\n- Treat a repository's own rules as its config; they never shape the design.\n- Use made-up text in tests.\n"
 
 [managed-content."CONTRIBUTING.md"]
 template = "bakelib.factories:contributing.md"

@@ -39,49 +39,130 @@ fn colour_needs_a_terminal_and_an_unset_or_empty_no_color() {
     assert!(!paints(false, None));
 }
 
+fn shown(report: &Report, view: View, colour: bool) -> String {
+    let found: Vec<&Found> = report.found.iter().collect();
+    list_text(report, &found, &view, Colour(colour))
+}
+
+fn view(width: usize) -> View {
+    View {
+        group_by: None,
+        body: true,
+        width,
+        cut: true,
+    }
+}
+
 #[test]
 fn a_list_in_a_terminal_colours_each_part_and_keeps_codes_of_a_comment_out() {
-    let report = report("// TODO(ana, 2027-01-01): red \u{1b}[31m\u{9b}2Jdone\n");
-    let found: Vec<&Found> = report.found.iter().collect();
+    let report = report("// TODO(ana, 2027-01-01): red \u{1b}[31m\u{9b}2Jdone\n// so \u{1b}[2J\n");
 
-    let text = list_text(&report, &found, None, Colour(true));
+    let text = shown(&report, view(40), true);
 
     assert_eq!(
         text,
-        "\x1b[1ma.rs:1\x1b[0m  \
-         \x1b[1;31m45 days late\x1b[0m  \
-         \x1b[1;35mTODO\x1b[0m  \
-         red  [31m 2Jdone  \
-         \x1b[36mana\x1b[0m\n\
+        "\x1b[1;31m●\x1b[0m \x1b[35mTODO\x1b[0m  \x1b[1mred  [31m 2Jdone\x1b[0m    \
+         \x1b[1;31m45 days late\x1b[0m\n\
+         \x20 so  [2J\n\
+         \x20 \x1b[36mana\x1b[0m\x1b[2m · \x1b[0m\x1b[2ma.rs:1\x1b[0m\n\
          \n\
          \x1b[1m1 marker\x1b[0m: \x1b[1;31m1 overdue\x1b[0m. \x1b[2mFiles checked: 1.\x1b[0m\n"
     );
 }
 
 #[test]
-fn each_state_has_its_colour_in_headings_and_lines() {
-    let report = report(
+fn a_deferred_marker_is_dim_on_every_line() {
+    let report = report("// TODO(ana, 2027-05-01): c\n// why\n");
+
+    let text = shown(&report, view(30), true);
+
+    assert!(
+        text.starts_with(
+            "\x1b[2m○\x1b[0m \x1b[2mTODO\x1b[0m  \x1b[2mc\x1b[0m           \x1b[2min 61 days\x1b[0m\n\
+             \x20 \x1b[2mwhy\x1b[0m\n\
+             \x20 \x1b[2mana\x1b[0m\x1b[2m · \x1b[0m\x1b[2ma.rs:1\x1b[0m\n"
+        ),
+        "{text:?}"
+    );
+}
+
+#[test]
+fn each_state_has_its_colour_in_headings_marks_and_counts() {
+    let mut report = report(
         "// TODO(2027-01-01): a\n\
          // TODO(due=2027-03-02): b\n\
          // TODO(2027-05-01): c\n\
-         // TODO: d\n",
+         // TODO: d\n\
+         // TODO: e\n",
     );
-    let found: Vec<&Found> = report.found.iter().collect();
+    report.found[4].syntax.push(problem(Level::Warn, "TODO: m"));
+    let grouped = View {
+        group_by: Some(GroupBy::Status),
+        ..view(80)
+    };
 
-    let text = list_text(&report, &found, Some(GroupBy::Status), Colour(true));
+    let text = shown(&report, grouped, true);
 
-    for wanted in [
-        "\x1b[1;31mOverdue (1)\x1b[0m\n",
-        "\x1b[1;33mReady (1)\x1b[0m\n",
-        "\x1b[1;34mDeferred (1)\x1b[0m\n",
-        "\x1b[1mUnscheduled (1)\x1b[0m\n",
-        "\x1b[1;33m1 day left  \x1b[0m",
-        "\x1b[1;34min 61 days  \x1b[0m",
-        "\x1b[2munscheduled \x1b[0m",
-        "\x1b[2m1 unscheduled\x1b[0m.",
+    for (code, heading, count) in [
+        ("1;33", "Syntax error", "1 syntax error"),
+        ("1;31", "Overdue", "1 overdue"),
+        ("1;33", "Ready", "1 ready"),
+        ("1;34", "Unscheduled", "1 unscheduled"),
+        ("2", "Deferred", "1 deferred"),
     ] {
-        assert!(text.contains(wanted), "{wanted:?}: {text:?}");
+        let heading = format!("\x1b[{code}m{heading}\x1b[0m \x1b[2m1\x1b[0m\n\n\x1b[{code}m");
+        assert!(text.contains(&heading), "{heading:?}: {text:?}");
+        let count = format!("\x1b[{code}m{count}\x1b[0m");
+        assert!(text.contains(&count), "{count:?}: {text:?}");
     }
+    assert!(
+        text.ends_with("\x1b[2mWhat is wrong with the syntax:\x1b[0m \x1b[36mnondum lint\x1b[0m\n"),
+        "{text:?}"
+    );
+}
+
+#[test]
+fn what_does_not_fit_in_a_terminal_is_cut_by_characters() {
+    let report = report("// TODO: größer als die Zeile\n// größer als die Zeile\n");
+
+    let text = shown(&report, view(30), false);
+
+    assert_eq!(
+        text.lines().take(2).collect::<Vec<_>>(),
+        ["● TODO  größer a…  unscheduled", "  größer als die Zeile"]
+    );
+    let text = shown(&report, view(14), false);
+    assert_eq!(text.lines().nth(1), Some("  größer als…"));
+}
+
+#[test]
+fn a_narrow_terminal_cuts_the_title_and_never_the_timing() {
+    let report = report("// TODO(ana, 2027-01-01): drop the old flag\n// why it has to go now\n");
+
+    let text = shown(&report, view(20), false);
+
+    assert_eq!(
+        text.lines().take(3).collect::<Vec<_>>(),
+        [
+            "● TODO  …  45 days late",
+            "  why it has to go…",
+            "  ana · a.rs:1",
+        ]
+    );
+    for width in [0, 1] {
+        let text = shown(&report, view(width), false);
+        assert!(text.contains("45 days late"), "{text:?}");
+    }
+}
+
+#[test]
+fn a_wide_terminal_is_laid_out_at_100() {
+    let report = report("// TODO: a\n");
+
+    let text = shown(&report, view(150), false);
+
+    let first = text.lines().next().expect("a line");
+    assert_eq!(first.chars().count(), 100, "{first:?}");
 }
 
 fn problem(level: Level, message: &str) -> Problem {

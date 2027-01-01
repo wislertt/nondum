@@ -5,7 +5,7 @@
 Mechanical rules live in the automated checks (`bake lint --all-tiers`). This file holds the judgement calls.
 
 - Keep the CLI the only interface, with no library API for Rust, Python or JavaScript. An API is a second promise to keep.
-- Add a runtime dependency only from this list: clap, ignore, serde, serde_json, toml, jiff. Write small needs ourselves.
+- Add a runtime dependency only from this list: clap, ignore, serde, serde_json, toml, jiff, terminal_size. Write small needs ourselves.
 - Pass "today" into the scanner and the parser; never read the clock inside them. A test then fixes the date.
 - When a case is ambiguous, report the marker. A missed reminder is worse than a false one.
 - Treat a repository's own rules as its config; they never shape the design.

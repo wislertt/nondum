@@ -12,13 +12,14 @@ use crate::report::{Found, Group, Problem, Report};
 // GitHub refuses an issue body over 65536 characters.
 const ISSUE_LIMIT: usize = 60_000;
 const TITLE_LIMIT: usize = 200;
+const WIDEST: usize = 100;
 const BOLD: &str = "1";
 const DIM: &str = "2";
 const RED: &str = "1;31";
 const YELLOW: &str = "1;33";
 const BLUE: &str = "1;34";
 const GREEN: &str = "1;32";
-const MAGENTA: &str = "1;35";
+const MAGENTA: &str = "35";
 const CYAN: &str = "36";
 
 #[derive(Clone, Copy)]
@@ -120,35 +121,52 @@ enum Key<'a> {
 }
 
 impl Key<'_> {
-    fn heading(&self, count: usize, colour: Colour) -> String {
+    fn heading(&self, rows: &[&Row], colour: Colour) -> String {
         let (code, name) = match *self {
-            // Dim does not combine with bold, so this heading is only bold.
-            Self::State(group @ Group::Unscheduled) => (BOLD, group.heading().to_string()),
-            Self::State(group) => (state_code(group), group.heading().to_string()),
+            Self::State(group) => (
+                state_code(group, rows.iter().copied()),
+                group.heading().to_string(),
+            ),
             Self::Name(name) => (BOLD, plain(name)),
             Self::NoOwner => (BOLD, "No owner".to_string()),
         };
-        colour.paint(code, &format!("{name} ({count})"))
+        let count = colour.paint(DIM, &rows.len().to_string());
+        format!("{} {count}\n", colour.paint(code, &name))
     }
 }
 
-pub fn list_text(
-    report: &Report,
-    found: &[&Found],
-    group_by: Option<GroupBy>,
-    colour: Colour,
-) -> String {
+pub struct View {
+    pub group_by: Option<GroupBy>,
+    pub body: bool,
+    pub width: usize,
+    pub cut: bool,
+}
+
+impl View {
+    fn width(&self) -> usize {
+        self.width.min(WIDEST)
+    }
+
+    fn fit(&self, text: String, room: usize) -> String {
+        if !self.cut || text.chars().count() <= room {
+            return text;
+        }
+        let kept: String = text.chars().take(room.saturating_sub(1)).collect();
+        format!("{}…", kept.trim_end())
+    }
+}
+
+pub fn list_text(report: &Report, found: &[&Found], view: &View, colour: Colour) -> String {
     let rows: Vec<Row> = found
         .iter()
         .map(|one| Row::new(one, report.today))
         .collect();
-    let widths: [usize; 3] = std::array::from_fn(|column| {
-        let lengths = rows.iter().map(|row| row.columns[column].chars().count());
-        lengths.max().unwrap_or(0)
-    });
-    let lines = |row: &Row| row.lines(widths, colour);
-    let mut text = match group_by {
-        None => rows.iter().map(lines).collect::<String>(),
+    let markers = |rows: &[&Row]| {
+        let markers: Vec<String> = rows.iter().map(|row| row.lines(view, colour)).collect();
+        markers.join("\n")
+    };
+    let mut text = match view.group_by {
+        None => markers(&rows.iter().collect::<Vec<_>>()),
         Some(by) => {
             let mut groups: BTreeMap<Key, Vec<&Row>> = BTreeMap::new();
             for row in &rows {
@@ -156,11 +174,7 @@ pub fn list_text(
             }
             let blocks: Vec<String> = groups
                 .into_iter()
-                .map(|(key, rows)| {
-                    let heading = key.heading(rows.len(), colour);
-                    let body: String = rows.into_iter().map(lines).collect();
-                    format!("{heading}\n{body}")
-                })
+                .map(|(key, rows)| format!("{}\n{}", key.heading(&rows, colour), markers(&rows)))
                 .collect();
             blocks.join("\n")
         }
@@ -171,76 +185,116 @@ pub fn list_text(
     let total = format!("{} marker{}", rows.len(), plural(rows.len()));
     text.push_str(&colour.paint(BOLD, &total));
     let counts: Vec<String> = [
+        Group::SyntaxError,
         Group::Overdue,
         Group::Ready,
-        Group::Deferred,
         Group::Unscheduled,
+        Group::Deferred,
     ]
     .into_iter()
     .filter_map(|group| {
-        let count = rows.iter().filter(|row| row.group == group).count();
-        let words = format!("{count} {}", group.heading().to_lowercase());
-        (count > 0).then(|| colour.paint(state_code(group), &words))
+        let of_group = rows.iter().filter(|row| row.group == group);
+        let count = of_group.clone().count();
+        let mut words = format!("{count} {}", group.heading().to_lowercase());
+        if group == Group::SyntaxError {
+            words.push_str(plural(count));
+        }
+        (count > 0).then(|| colour.paint(state_code(group, of_group), &words))
     })
     .collect();
     if !counts.is_empty() {
         text.push_str(&format!(": {}", counts.join(", ")));
     }
     text.push_str(&format!(". {}\n", colour.paint(DIM, &files(report))));
+    if rows.iter().any(|row| row.group == Group::SyntaxError) {
+        text.push_str(&format!(
+            "{} {}\n",
+            colour.paint(DIM, "What is wrong with the syntax:"),
+            colour.paint(CYAN, "nondum lint"),
+        ));
+    }
     text
 }
 
 struct Row<'a> {
     one: &'a Found,
     group: Group,
-    columns: [String; 3],
+    timing: String,
 }
 
 impl<'a> Row<'a> {
     fn new(one: &'a Found, today: Date) -> Self {
-        Self {
-            one,
-            group: Group::of(&one.marker, today),
-            columns: [
-                format!("{}:{}", plain(&one.path), one.marker.line),
-                timing(&one.marker, today),
-                one.marker.word.clone(),
-            ],
-        }
+        let group = Group::of(one, today);
+        let timing = match group {
+            Group::SyntaxError => "syntax error".to_string(),
+            _ => timing(&one.marker, today),
+        };
+        Self { one, group, timing }
     }
 
-    fn lines(&self, widths: [usize; 3], colour: Colour) -> String {
-        let codes = [BOLD, state_code(self.group), MAGENTA];
-        let mut text = String::new();
-        for ((column, width), code) in self.columns.iter().zip(widths).zip(codes) {
-            text.push_str(&colour.paint(code, &format!("{column:width$}")));
-            text.push_str("  ");
+    fn lines(&self, view: &View, colour: Colour) -> String {
+        let marker = &self.one.marker;
+        let later = self.group == Group::Deferred;
+        let tone = |code| if later { DIM } else { code };
+        let state = state_code(self.group, [self]);
+        let width = view.width();
+
+        let mark = if later { "○" } else { "●" };
+        let word = plain(&marker.word);
+        let title = match marker.title.as_str() {
+            "" => "(no title)".to_string(),
+            title => plain(title),
+        };
+        let before = 2 + word.chars().count() + 2;
+        let after = self.timing.chars().count();
+        let title = view.fit(title, width.saturating_sub(before + 2 + after));
+        let space = width
+            .saturating_sub(before + title.chars().count() + after)
+            .max(2);
+        let mut text = format!(
+            "{} {}  {}{}{}\n",
+            colour.paint(state, mark),
+            colour.paint(tone(MAGENTA), &word),
+            colour.paint(tone(BOLD), &title),
+            " ".repeat(space),
+            colour.paint(state, &self.timing),
+        );
+
+        if view.body {
+            for line in marker.body.lines() {
+                let line = view.fit(plain(line), width.saturating_sub(2));
+                let line = if later {
+                    colour.paint(DIM, &line)
+                } else {
+                    line
+                };
+                text.push_str(&format!("  {line}\n"));
+            }
         }
-        match self.one.marker.title.as_str() {
-            "" => text.push_str("(no title)"),
-            title => text.push_str(&plain(title)),
+
+        text.push_str("  ");
+        if let Some(owner) = &marker.owner {
+            text.push_str(&colour.paint(tone(CYAN), &plain(owner)));
+            text.push_str(&colour.paint(DIM, " · "));
         }
-        if let Some(owner) = &self.one.marker.owner {
-            text.push_str(&format!("  {}", colour.paint(CYAN, owner)));
-        }
+        let place = format!("{}:{}", plain(&self.one.path), marker.line);
+        text.push_str(&colour.paint(DIM, &place));
         text.push('\n');
-        for problem in &self.one.syntax {
-            text.push_str(&format!(
-                "  {}: {}\n",
-                colour.level(problem.level),
-                plain(&problem.message)
-            ));
-        }
         text
     }
 }
 
-fn state_code(group: Group) -> &'static str {
+fn state_code<'a>(group: Group, rows: impl IntoIterator<Item = &'a Row<'a>>) -> &'static str {
     match group {
+        Group::SyntaxError => {
+            let problems = rows.into_iter().flat_map(|row| &row.one.syntax);
+            let worst = problems.map(|problem| problem.level).max();
+            worst.map_or(RED, level_code)
+        }
         Group::Overdue => RED,
         Group::Ready => YELLOW,
-        Group::Deferred => BLUE,
-        Group::Unscheduled => DIM,
+        Group::Unscheduled => BLUE,
+        Group::Deferred => DIM,
     }
 }
 

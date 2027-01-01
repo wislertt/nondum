@@ -28,14 +28,23 @@ pub struct Found {
 /// In the order to list them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Group {
+    SyntaxError,
     Overdue,
     Ready,
-    Deferred,
     Unscheduled,
+    Deferred,
 }
 
 impl Group {
-    pub fn of(marker: &Marker, today: Date) -> Self {
+    pub fn of(one: &Found, today: Date) -> Self {
+        if one.syntax.is_empty() {
+            Self::by_date(&one.marker, today)
+        } else {
+            Self::SyntaxError
+        }
+    }
+
+    pub fn by_date(marker: &Marker, today: Date) -> Self {
         match marker.state(today) {
             State::Overdue => Self::Overdue,
             State::Ready => Self::Ready,
@@ -46,6 +55,7 @@ impl Group {
 
     pub fn heading(self) -> &'static str {
         match self {
+            Self::SyntaxError => "Syntax error",
             Self::Overdue => "Overdue",
             Self::Ready => "Ready",
             Self::Unscheduled => "Unscheduled",

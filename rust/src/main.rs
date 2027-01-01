@@ -6,6 +6,7 @@ use clap::builder::styling::{AnsiColor, Styles};
 use clap::{Args, CommandFactory, Parser, Subcommand, ValueEnum};
 use jiff::ZonedDateTime;
 use jiff::civil::Date;
+use terminal_size::{Width, terminal_size_of};
 
 mod config;
 mod files;
@@ -15,8 +16,10 @@ mod report;
 mod scanner;
 
 use config::{DEFAULT_OVERDUE, DEFAULT_READY, DEFAULT_SYNTAX, DEFAULT_UNSCHEDULED, Level, Levels};
-use output::{Colour, GroupBy};
+use output::{Colour, GroupBy, View};
 use report::{Found, Group, Problem, Report};
+
+const DEFAULT_WIDTH: usize = 80;
 
 // The colours uv gives its help.
 const HELP_STYLES: Styles = Styles::styled()
@@ -55,7 +58,7 @@ enum Command {
         #[arg(long, value_enum, help = level_help("a due date that is over", DEFAULT_OVERDUE))]
         overdue: Option<Level>,
     },
-    /// List every marker: overdue, ready, deferred, then unscheduled.
+    /// List every marker: syntax errors, overdue, ready, unscheduled, then deferred.
     List {
         #[command(flatten)]
         common: Common,
@@ -70,6 +73,9 @@ enum Command {
         /// Only overdue and ready markers.
         #[arg(long)]
         due: bool,
+        /// Show the body of each marker; not with `--format json`.
+        #[arg(long)]
+        body: bool,
         /// Put the markers under headings; not with `--format json`.
         #[arg(long, value_enum)]
         group_by: Option<GroupBy>,
@@ -218,10 +224,14 @@ fn run(command: Command) -> Result<(String, ExitCode), String> {
             marker,
             owner,
             due,
+            body,
             group_by,
         } => {
-            if group_by.is_some() && matches!(format, Format::Json) {
-                return Err("--group-by cannot be used with --format json".to_string());
+            let text_only = [("--body", body), ("--group-by", group_by.is_some())];
+            if matches!(format, Format::Json)
+                && let Some((flag, _)) = text_only.iter().find(|(_, given)| *given)
+            {
+                return Err(format!("{flag} cannot be used with --format json"));
             }
             let report = read(&common, Levels::default())?;
             let mut found: Vec<&Found> = report
@@ -237,19 +247,28 @@ fn run(command: Command) -> Result<(String, ExitCode), String> {
                             .is_some_and(|name| owner.contains(name))
                 })
                 .filter(|one| {
-                    let group = Group::of(&one.marker, report.today);
+                    let group = Group::by_date(&one.marker, report.today);
                     !due || matches!(group, Group::Overdue | Group::Ready)
                 })
                 .collect();
             // Stable, so markers of one day stay in order of path and line.
             found.sort_by_key(|one| {
-                let group = Group::of(&one.marker, report.today);
+                let group = Group::of(one, report.today);
                 (group, one.marker.remind_on)
             });
             let output = match format {
                 Format::Text => {
-                    let colour = colour(&std::io::stdout());
-                    output::list_text(&report, &found, group_by, colour)
+                    let stdout = std::io::stdout();
+                    let window = terminal_size_of(&stdout)
+                        .map(|(Width(columns), _)| usize::from(columns))
+                        .filter(|columns| *columns > 0);
+                    let view = View {
+                        group_by,
+                        body,
+                        width: window.unwrap_or(DEFAULT_WIDTH),
+                        cut: stdout.is_terminal(),
+                    };
+                    output::list_text(&report, &found, &view, colour(&stdout))
                 }
                 Format::Json => {
                     let problems: Vec<&Problem> =

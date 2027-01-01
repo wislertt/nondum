@@ -71,11 +71,9 @@ exclude = ["vendor/"]
 [owners]
 ana = { github = "ana-example" }
 
-[require]
-WAITING = ["defer", "link"]
-
 [markers.TODO]
 [markers.WAITING]
+require = ["defer", "link"]
 [markers.SOMEDAY]
 due = false
 ```
@@ -119,45 +117,69 @@ A marker is ready from its defer date on. It is overdue only from the day after 
 
 ### list: every marker
 
-Each marker is one line: its place, what its date says today, the marker word, the title and the owner. A syntax error stands below its marker.
+Each marker is two lines: a mark, the marker word, the title and, at the right edge, what its date says today; then the owner and the place. `--body` puts the body between them.
 
 The markers come by state:
 
-1. **Overdue**: the due date is over.
-2. **Ready**: the defer date has come, and the due date is not over.
-3. **Deferred**: the defer date has not come.
+1. **Syntax error**: the marker has a syntax error, a forbidden word or a missing field. `nondum lint` says which.
+2. **Overdue**: the due date is over.
+3. **Ready**: the defer date has come, and the due date is not over.
 4. **Unscheduled**: no date.
+5. **Deferred**: the defer date has not come. Its mark is `○`, and a terminal shows it dim.
+
+In a terminal the text is as wide as the window, at most 100 characters, and a title or a body line that does not fit is cut with `…`. In a pipe it is laid out for 80 characters and nothing is cut: a long title pushes what follows it.
 
 ```console
 $ nondum list --today 2027-03-01
-src/app.rs:1    45 days late  TODO     drop the old flag  ana
-src/app.rs:4    10 days left  WAITING  the upstream fix
-src/setup.py:2  in 31 days    TODO     bump the version
-src/app.rs:7    unscheduled   SOMEDAY  a faster parser
-src/setup.py:1  unscheduled   TODO     remove this
-  error: TODO: no `:` before the title
+● TODO  remove this                                                 syntax error
+  src/setup.py:1
 
-5 markers: 1 overdue, 1 ready, 1 deferred, 2 unscheduled. Files checked: 3. Skipped, unknown type: 1.
+● TODO  drop the old flag                                           45 days late
+  ana · src/app.rs:1
+
+● WAITING  the upstream fix                                         10 days left
+  src/app.rs:4
+
+● SOMEDAY  a faster parser                                           unscheduled
+  src/app.rs:7
+
+○ TODO  bump the version                                              in 31 days
+  src/setup.py:2
+
+5 markers: 1 syntax error, 1 overdue, 1 ready, 1 unscheduled, 1 deferred. Files checked: 3. Skipped, unknown type: 1.
+What is wrong with the syntax: nondum lint
 ```
 
 The dates themselves are in `--format json`.
 
-`--group-by` puts the same lines under headings, by `status`, `marker`, `owner` or `file`. Status headings stand in the order above, and the others by name, with `No owner` last. It does not go with `--format json`.
+`--group-by` puts the markers under headings with their counts, by `status`, `marker`, `owner` or `file`. Status headings stand in the order above, and the others by name, with `No owner` last.
 
 ```console
 $ nondum list --today 2027-03-01 --group-by owner
-ana (1)
-src/app.rs:1    45 days late  TODO     drop the old flag  ana
+ana 1
 
-No owner (4)
-src/app.rs:4    10 days left  WAITING  the upstream fix
-src/setup.py:2  in 31 days    TODO     bump the version
-src/app.rs:7    unscheduled   SOMEDAY  a faster parser
-src/setup.py:1  unscheduled   TODO     remove this
-  error: TODO: no `:` before the title
+● TODO  drop the old flag                                           45 days late
+  ana · src/app.rs:1
 
-5 markers: 1 overdue, 1 ready, 1 deferred, 2 unscheduled. Files checked: 3. Skipped, unknown type: 1.
+No owner 4
+
+● TODO  remove this                                                 syntax error
+  src/setup.py:1
+
+● WAITING  the upstream fix                                         10 days left
+  src/app.rs:4
+
+● SOMEDAY  a faster parser                                           unscheduled
+  src/app.rs:7
+
+○ TODO  bump the version                                              in 31 days
+  src/setup.py:2
+
+5 markers: 1 syntax error, 1 overdue, 1 ready, 1 unscheduled, 1 deferred. Files checked: 3. Skipped, unknown type: 1.
+What is wrong with the syntax: nondum lint
 ```
+
+`--body` and `--group-by` do not go with `--format json`, which always has the body.
 
 `--due` keeps the overdue and the ready markers. `--marker TODO` and `--owner ana` keep one word or one owner, and each may be given more than once.
 
