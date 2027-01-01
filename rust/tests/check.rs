@@ -5,7 +5,7 @@ use common::{Repo, TODAY};
 const DATES: &str = "\
 // TODO: no date
 // TODO(2027-06-01): not yet
-// TODO(2027-03-01): passed today
+// TODO(2027-03-01): ready today
 // TODO(due=2027-03-10): inside the days before the due date
 // TODO(2027-02-01, due=2027-03-01): due today
 // TODO(2027-02-01, due=2027-02-28): overdue
@@ -21,10 +21,10 @@ fn each_date_has_its_level() {
     assert_eq!(run.code, 1, "{}", run.stderr);
     assert_eq!(
         run.stdout,
-        "a.rs:1: info: TODO: no date: no date\n\
-         a.rs:3: warn: TODO: passed on 2027-03-01: passed today\n\
-         a.rs:4: warn: TODO: passed on 2027-02-24: inside the days before the due date\n\
-         a.rs:5: warn: TODO: passed on 2027-02-01: due today\n\
+        "a.rs:1: info: TODO: unscheduled: no date\n\
+         a.rs:3: warn: TODO: ready since 2027-03-01: ready today\n\
+         a.rs:4: warn: TODO: ready since 2027-02-24: inside the days before the due date\n\
+         a.rs:5: warn: TODO: ready since 2027-02-01: due today\n\
          a.rs:6: error: TODO: overdue, due 2027-02-28: overdue\n\
          \n\
          1 error, 3 warnings, 1 info. Files checked: 1.\n"

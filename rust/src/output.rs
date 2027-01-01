@@ -1,22 +1,60 @@
+use std::ffi::OsStr;
+
 use jiff::civil::Date;
 use serde::Serialize;
 
 use crate::config::Level;
-use crate::parser::State;
+use crate::parser::{Marker, State};
 use crate::report::{Found, Group, Problem, Report};
 
 // GitHub refuses an issue body over 65536 characters.
 const ISSUE_LIMIT: usize = 60_000;
 const TITLE_LIMIT: usize = 200;
+// Between the longest details and the column of places.
+const GAP: usize = 6;
 
-pub fn problems_text(report: &Report, problems: &[&Problem]) -> String {
+const BOLD: &str = "1";
+const DIM: &str = "2";
+const RED: &str = "31";
+const YELLOW: &str = "33";
+const BLUE: &str = "34";
+const GREY: &str = "90";
+
+#[derive(Clone, Copy)]
+pub struct Colour(bool);
+
+impl Colour {
+    /// On in a terminal, unless `NO_COLOR` holds a value.
+    pub fn new(is_terminal: bool, no_color: Option<&OsStr>) -> Self {
+        Self(is_terminal && no_color.is_none_or(OsStr::is_empty))
+    }
+
+    fn paint(self, code: &str, text: &str) -> String {
+        if self.0 {
+            format!("\x1b[{code}m{text}\x1b[0m")
+        } else {
+            text.to_string()
+        }
+    }
+
+    pub fn level(self, level: Level) -> String {
+        let code = match level {
+            Level::Error => RED,
+            Level::Warn => YELLOW,
+            Level::Info => BLUE,
+        };
+        self.paint(code, level.name())
+    }
+}
+
+pub fn problems_text(report: &Report, problems: &[&Problem], colour: Colour) -> String {
     let mut text = String::new();
     for problem in problems {
         text.push_str(&format!(
             "{}:{}: {}: {}\n",
             plain(&problem.path),
             problem.line,
-            problem.level.name(),
+            colour.level(problem.level),
             plain(&problem.message),
         ));
     }
@@ -36,48 +74,54 @@ pub fn problems_text(report: &Report, problems: &[&Problem]) -> String {
     text
 }
 
-pub fn list_text(report: &Report, found: &[&Found]) -> String {
+pub fn list_text(report: &Report, found: &[&Found], colour: Colour) -> String {
+    let group_of = |one: &Found| Group::of(&one.marker, report.today);
+    let rows: Vec<String> = found
+        .iter()
+        .map(|one| details(&one.marker, report.today))
+        .collect();
+    let width = rows
+        .iter()
+        .map(|row| row.chars().count())
+        .max()
+        .unwrap_or(0)
+        + GAP;
     let mut text = String::new();
     let mut last = None;
-    for one in found {
-        let marker = &one.marker;
-        let group = Group::of(marker, report.today);
+    for (one, row) in found.iter().zip(&rows) {
+        let group = group_of(one);
         if last != Some(group) {
             if last.is_some() {
                 text.push('\n');
             }
             last = Some(group);
-            text.push_str(&format!("{}:\n", group.heading()));
+            let count = found
+                .iter()
+                .filter(|other| group_of(other) == group)
+                .count();
+            let code = match group {
+                Group::Overdue => RED,
+                Group::Ready => YELLOW,
+                Group::Unscheduled => GREY,
+                Group::Deferred => BLUE,
+            };
+            let heading = format!("{} ({count})", group.heading());
+            text.push_str(&format!("{}\n", colour.paint(code, &heading)));
         }
-        let fields: Vec<String> = [
-            marker.owner.clone(),
-            marker.defer.map(|day| day.to_string()),
-            marker.due.map(|day| format!("due={day}")),
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
-        let fields = if fields.is_empty() {
-            String::new()
-        } else {
-            format!("({})", fields.join(", "))
+        let title = match one.marker.title.as_str() {
+            "" => "(no title)".to_string(),
+            title => plain(title),
         };
-        let overdue = if marker.state(report.today) == State::Overdue {
-            " [overdue]"
-        } else {
-            ""
-        };
+        let place = format!("{}:{}", plain(&one.path), one.marker.line);
         text.push_str(&format!(
-            "  {}:{}: {}{fields}: {}{overdue}\n",
-            plain(&one.path),
-            marker.line,
-            marker.word,
-            plain(&marker.title),
+            "  {}\n    {}\n",
+            colour.paint(BOLD, &title),
+            colour.paint(DIM, &format!("{row:width$}{place}")),
         ));
         for problem in &one.form {
             text.push_str(&format!(
                 "    {}: {}\n",
-                problem.level.name(),
+                colour.level(problem.level),
                 plain(&problem.message)
             ));
         }
@@ -92,6 +136,34 @@ pub fn list_text(report: &Report, found: &[&Found]) -> String {
         files(report),
     ));
     text
+}
+
+// The word, the owner and what the date says today.
+fn details(marker: &Marker, today: Date) -> String {
+    let timing = match marker.state(today) {
+        State::Overdue => marker
+            .due
+            .map(|due| format!("{} late, due {due}", days(due, today))),
+        State::Ready => match marker.due {
+            Some(due) if due == today => Some(format!("due today, {due}")),
+            Some(due) => Some(format!("due in {}, {due}", days(today, due))),
+            None => marker.remind_on.map(|day| format!("ready since {day}")),
+        },
+        State::Deferred => marker
+            .remind_on
+            .map(|day| format!("ready in {}, {day}", days(today, day))),
+        State::Unscheduled => None,
+    };
+    [Some(marker.word.clone()), marker.owner.clone(), timing]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join("  ")
+}
+
+fn days(from: Date, to: Date) -> String {
+    let count = (to - from).get_days().unsigned_abs() as usize;
+    format!("{count} day{}", plural(count))
 }
 
 pub fn json(today: Date, found: &[&Found], problems: &[&Problem]) -> String {
@@ -146,7 +218,7 @@ pub fn json(today: Date, found: &[&Found], problems: &[&Problem]) -> String {
 
 pub fn github(report: &Report) -> String {
     let mut overdue = Vec::new();
-    let mut passed = Vec::new();
+    let mut ready = Vec::new();
     let mut wrong = Vec::new();
     for one in &report.found {
         let marker = &one.marker;
@@ -169,14 +241,14 @@ pub fn github(report: &Report) -> String {
                 let due = marker.due.map(|day| day.to_string()).unwrap_or_default();
                 overdue.push(line(format!("due {due}")) + &tag);
             }
-            State::Passed => {
+            State::Ready => {
                 let day = marker
                     .remind_on
                     .map(|day| day.to_string())
                     .unwrap_or_default();
-                passed.push(line(format!("passed on {day}")));
+                ready.push(line(format!("ready since {day}")));
             }
-            State::Waiting | State::NoDate => {}
+            State::Deferred | State::Unscheduled => {}
         }
         let listed = |problem: &&Problem| problem.level == Level::Error || problem.bad_date;
         for problem in one.form.iter().filter(listed) {
@@ -187,7 +259,7 @@ pub fn github(report: &Report) -> String {
     let mut left_out = 0;
     for (heading, lines) in [
         ("Overdue", overdue),
-        ("Passed", passed),
+        ("Ready", ready),
         ("Wrong form", wrong),
     ] {
         let mut start = format!("### {heading}\n\n");
@@ -253,3 +325,6 @@ fn code(text: &str) -> String {
         format!("{fence}{text}{fence}")
     }
 }
+
+#[cfg(test)]
+mod tests;

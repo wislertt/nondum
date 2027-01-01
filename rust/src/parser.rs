@@ -61,7 +61,7 @@ pub struct Marker {
     pub owner: Option<String>,
     pub defer: Option<Date>,
     pub due: Option<Date>,
-    /// The first day the marker counts as passed.
+    /// The first day the marker counts as ready.
     pub remind_on: Option<Date>,
     pub title: String,
     pub body: String,
@@ -71,9 +71,9 @@ pub struct Marker {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
-    NoDate,
-    Waiting,
-    Passed,
+    Unscheduled,
+    Deferred,
+    Ready,
     Overdue,
 }
 
@@ -82,11 +82,11 @@ impl Marker {
         if self.due.is_some_and(|due| today > due) {
             State::Overdue
         } else if self.remind_on.is_some_and(|day| today >= day) {
-            State::Passed
+            State::Ready
         } else if self.remind_on.is_some() {
-            State::Waiting
+            State::Deferred
         } else {
-            State::NoDate
+            State::Unscheduled
         }
     }
 }

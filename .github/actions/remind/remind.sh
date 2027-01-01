@@ -2,7 +2,7 @@
 set -euo pipefail
 
 mark='<!-- nondum shared-remind -->'
-title='Markers whose date has passed'
+title='Markers that are ready or overdue'
 issues="repos/$GITHUB_REPOSITORY/issues"
 today=$(date +%F)
 work=$(mktemp -d)
@@ -74,6 +74,6 @@ fi
 
 if [ "$STRICT" = true ]; then
     # With the other levels lowered, only an overdue marker is still an error.
-    check --no-date info --passed info --form info > "$work/overdue"
+    check --unscheduled info --ready info --form info > "$work/overdue"
     [ "$found" -eq 0 ] || fail "A marker is overdue: see the issue"
 fi

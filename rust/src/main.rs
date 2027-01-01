@@ -1,7 +1,8 @@
-use std::io::{ErrorKind, Write};
+use std::io::{ErrorKind, IsTerminal, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use clap::builder::styling::{AnsiColor, Styles};
 use clap::{Args, CommandFactory, Parser, Subcommand, ValueEnum};
 use jiff::ZonedDateTime;
 use jiff::civil::Date;
@@ -13,12 +14,20 @@ mod parser;
 mod report;
 mod scanner;
 
-use config::{DEFAULT_FORM, DEFAULT_NO_DATE, DEFAULT_OVERDUE, DEFAULT_PASSED, Level, Levels};
+use config::{DEFAULT_FORM, DEFAULT_OVERDUE, DEFAULT_READY, DEFAULT_UNSCHEDULED, Level, Levels};
+use output::Colour;
 use report::{Found, Group, Problem, Report};
+
+// The colours uv gives its help.
+const HELP_STYLES: Styles = Styles::styled()
+    .header(AnsiColor::Green.on_default().bold())
+    .usage(AnsiColor::Green.on_default().bold())
+    .literal(AnsiColor::Cyan.on_default().bold())
+    .placeholder(AnsiColor::Cyan.on_default());
 
 /// Check and list TODO-style comment markers, with owners and dates.
 #[derive(Parser)]
-#[command(version, about)]
+#[command(version, about, styles = HELP_STYLES)]
 struct Cli {
     #[command(subcommand)]
     command: Option<Command>,
@@ -39,14 +48,14 @@ enum Command {
         common: Common,
         #[arg(long, value_enum, default_value_t = CheckFormat::Text)]
         format: CheckFormat,
-        #[arg(long, value_enum, help = level_help("a marker without a date", DEFAULT_NO_DATE))]
-        no_date: Option<Level>,
-        #[arg(long, value_enum, help = level_help("a passed defer date", DEFAULT_PASSED))]
-        passed: Option<Level>,
-        #[arg(long, value_enum, help = level_help("a passed due date", DEFAULT_OVERDUE))]
+        #[arg(long, value_enum, help = level_help("a marker without a date", DEFAULT_UNSCHEDULED))]
+        unscheduled: Option<Level>,
+        #[arg(long, value_enum, help = level_help("a defer date that has come", DEFAULT_READY))]
+        ready: Option<Level>,
+        #[arg(long, value_enum, help = level_help("a due date that is over", DEFAULT_OVERDUE))]
         overdue: Option<Level>,
     },
-    /// List every marker: passed dates first, then by date, then those without one.
+    /// List every marker: overdue, ready, unscheduled, then deferred.
     List {
         #[command(flatten)]
         common: Common,
@@ -58,7 +67,7 @@ enum Command {
         /// Only this owner; may be given more than once.
         #[arg(long)]
         owner: Vec<String>,
-        /// Only markers whose date has passed.
+        /// Only overdue and ready markers.
         #[arg(long)]
         due: bool,
     },
@@ -111,10 +120,7 @@ fn main() -> ExitCode {
     };
     let (output, code) = match run(command) {
         Ok(result) => result,
-        Err(error) => {
-            eprintln!("error: {error}");
-            return ExitCode::from(2);
-        }
+        Err(error) => return fail(&error),
     };
     let mut stdout = std::io::stdout().lock();
     match stdout
@@ -122,12 +128,15 @@ fn main() -> ExitCode {
         .and_then(|()| stdout.flush())
     {
         // A reader such as `head` may close the pipe early.
-        Err(error) if error.kind() != ErrorKind::BrokenPipe => {
-            eprintln!("error: {error}");
-            ExitCode::from(2)
-        }
+        Err(error) if error.kind() != ErrorKind::BrokenPipe => fail(&error.to_string()),
         _ => code,
     }
+}
+
+fn fail(error: &str) -> ExitCode {
+    let label = colour(&std::io::stderr()).level(Level::Error);
+    eprintln!("{label}: {error}");
+    ExitCode::from(2)
 }
 
 fn read(common: &Common, flags: Levels) -> Result<Report, String> {
@@ -145,6 +154,19 @@ fn read(common: &Common, flags: Levels) -> Result<Report, String> {
     report::read(paths, today, flags)
 }
 
+// Each stream is asked on its own, since one may be a pipe and the other a terminal.
+fn colour(stream: &impl IsTerminal) -> Colour {
+    // The old Windows console prints the codes as text, and newer terminals set one of these.
+    let understands = !cfg!(windows)
+        || ["WT_SESSION", "TERM", "TERM_PROGRAM"]
+            .iter()
+            .any(|name| std::env::var_os(name).is_some());
+    Colour::new(
+        understands && stream.is_terminal(),
+        std::env::var_os("NO_COLOR").as_deref(),
+    )
+}
+
 fn run(command: Command) -> Result<(String, ExitCode), String> {
     match command {
         Command::Lint { common, format } => {
@@ -152,7 +174,9 @@ fn run(command: Command) -> Result<(String, ExitCode), String> {
             let found: Vec<&Found> = report.found.iter().collect();
             let problems: Vec<&Problem> = found.iter().flat_map(|one| &one.form).collect();
             let output = match format {
-                Format::Text => output::problems_text(&report, &problems),
+                Format::Text => {
+                    output::problems_text(&report, &problems, colour(&std::io::stdout()))
+                }
                 Format::Json => output::json(report.today, &found, &problems),
             };
             Ok((output, code(&problems)))
@@ -160,13 +184,13 @@ fn run(command: Command) -> Result<(String, ExitCode), String> {
         Command::Check {
             common,
             format,
-            no_date,
-            passed,
+            unscheduled,
+            ready,
             overdue,
         } => {
             let flags = Levels {
-                no_date,
-                passed,
+                unscheduled,
+                ready,
                 overdue,
                 form: None,
             };
@@ -177,7 +201,9 @@ fn run(command: Command) -> Result<(String, ExitCode), String> {
                 .flat_map(|one| one.form.iter().chain(&one.date))
                 .collect();
             let output = match format {
-                CheckFormat::Text => output::problems_text(&report, &problems),
+                CheckFormat::Text => {
+                    output::problems_text(&report, &problems, colour(&std::io::stdout()))
+                }
                 CheckFormat::Json => output::json(report.today, &found, &problems),
                 CheckFormat::Github => output::github(&report),
             };
@@ -203,7 +229,10 @@ fn run(command: Command) -> Result<(String, ExitCode), String> {
                             .as_ref()
                             .is_some_and(|name| owner.contains(name))
                 })
-                .filter(|one| !due || Group::of(&one.marker, report.today) == Group::Passed)
+                .filter(|one| {
+                    let group = Group::of(&one.marker, report.today);
+                    !due || matches!(group, Group::Overdue | Group::Ready)
+                })
                 .collect();
             // Stable, so markers of one day stay in order of path and line.
             found.sort_by_key(|one| {
@@ -211,7 +240,7 @@ fn run(command: Command) -> Result<(String, ExitCode), String> {
                 (group, one.marker.remind_on)
             });
             let output = match format {
-                Format::Text => output::list_text(&report, &found),
+                Format::Text => output::list_text(&report, &found, colour(&std::io::stdout())),
                 Format::Json => {
                     let problems: Vec<&Problem> = found.iter().flat_map(|one| &one.form).collect();
                     output::json(report.today, &found, &problems)

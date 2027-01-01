@@ -39,21 +39,42 @@ impl Repo {
     }
 
     pub fn run_in(&self, folder: &str, args: &[&str]) -> Run {
+        let mut command = self.command(folder, args);
+        // CI runners force colour, which would put escape codes in the output
+        command.env_remove("CLICOLOR_FORCE").env("NO_COLOR", "1");
+        output(command)
+    }
+
+    /// With nothing set that asks for colour or forbids it.
+    pub fn run_in_plain_pipe(&self, args: &[&str]) -> Run {
+        let mut command = self.command(".", args);
+        command.env_remove("CLICOLOR_FORCE").env_remove("NO_COLOR");
+        output(command)
+    }
+
+    pub fn run_forcing_colour(&self, args: &[&str]) -> Run {
+        let mut command = self.command(".", args);
+        command.env("CLICOLOR_FORCE", "1").env_remove("NO_COLOR");
+        output(command)
+    }
+
+    fn command(&self, folder: &str, args: &[&str]) -> Command {
         let home = self.root.join(".git/home");
-        let output = Command::new(env!("CARGO_BIN_EXE_nondum"))
+        let mut command = Command::new(env!("CARGO_BIN_EXE_nondum"));
+        command
             .args(args)
             .current_dir(self.root.join(folder))
             .env("HOME", &home)
-            .env("XDG_CONFIG_HOME", &home)
-            // CI runners force colour, which would put escape codes in the output
-            .env_remove("CLICOLOR_FORCE")
-            .env("NO_COLOR", "1")
-            .output()
-            .expect("run nondum");
-        Run {
-            code: output.status.code().expect("exit code"),
-            stdout: String::from_utf8(output.stdout).unwrap(),
-            stderr: String::from_utf8(output.stderr).unwrap(),
-        }
+            .env("XDG_CONFIG_HOME", &home);
+        command
+    }
+}
+
+fn output(mut command: Command) -> Run {
+    let output = command.output().expect("run nondum");
+    Run {
+        code: output.status.code().expect("exit code"),
+        stdout: String::from_utf8(output.stdout).unwrap(),
+        stderr: String::from_utf8(output.stderr).unwrap(),
     }
 }

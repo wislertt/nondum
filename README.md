@@ -92,49 +92,63 @@ src/setup.py:1: error: TODO: no `:` before the title
 ```console
 $ nondum check --today 2027-03-01
 src/app.rs:1: error: TODO: overdue, due 2027-01-15: drop the old flag
-src/app.rs:4: warn: WAITING: passed on 2027-02-25: the upstream fix
-src/app.rs:7: info: SOMEDAY: no date: a faster parser
+src/app.rs:4: warn: WAITING: ready since 2027-02-25: the upstream fix
+src/app.rs:7: info: SOMEDAY: unscheduled: a faster parser
 src/setup.py:1: error: TODO: no `:` before the title
-src/setup.py:1: info: TODO: no date: remove this
+src/setup.py:1: info: TODO: unscheduled: remove this
 
 2 errors, 1 warning, 2 info. Files checked: 3. Skipped, unknown type: 1.
 ```
 
 A flag sets the level of one finding to `info`, `warn` or `error`:
 
-| Flag        | What it finds         | Default |
-| ----------- | --------------------- | ------- |
-| `--no-date` | a marker with no date | `info`  |
-| `--passed`  | a passed defer date   | `warn`  |
-| `--overdue` | a passed due date     | `error` |
-| `--form`    | a wrong form          | `error` |
+| Flag            | What it finds          | Default |
+| --------------- | ---------------------- | ------- |
+| `--unscheduled` | a marker with no date  | `info`  |
+| `--ready`       | a defer date that came | `warn`  |
+| `--overdue`     | an overdue marker      | `error` |
+| `--form`        | a wrong form           | `error` |
 
 `lint` takes `--form` only. It also covers forbidden words and required fields.
 
-The defer date has passed from that day on, the due date only from the day after.
+A marker is ready from its defer date on. It is overdue only from the day after its due date.
 
 ### list: every marker
 
-Passed dates come first, then the rest by date, then the markers with no date.
+The markers come in four groups, and an empty group is left out:
+
+1. **Overdue**: the due date is over.
+2. **Ready**: the defer date has come, and the due date is not over.
+3. **Unscheduled**: no date.
+4. **Deferred**: the defer date has not come.
+
+In a terminal the output has colour. A pipe, a file, `json` and `github` get none, and `NO_COLOR` turns it off. `check` and `lint` colour the level of each finding in the same way. The help has colour too.
 
 ```console
 $ nondum list --today 2027-03-01
-Passed:
-  src/app.rs:1: TODO(ana, 2027-01-01, due=2027-01-15): drop the old flag [overdue]
-  src/app.rs:4: WAITING(2027-02-25, due=2027-03-11): the upstream fix
+Overdue (1)
+  drop the old flag
+    TODO  ana  45 days late, due 2027-01-15      src/app.rs:1
 
-Later:
-  src/setup.py:2: TODO(2027-04-01, due=2027-04-15): bump the version
+Ready (1)
+  the upstream fix
+    WAITING  due in 10 days, 2027-03-11          src/app.rs:4
 
-No date:
-  src/app.rs:7: SOMEDAY: a faster parser
-  src/setup.py:1: TODO: remove this
+Unscheduled (2)
+  a faster parser
+    SOMEDAY                                      src/app.rs:7
+  remove this
+    TODO                                         src/setup.py:1
     error: TODO: no `:` before the title
+
+Deferred (1)
+  bump the version
+    TODO  ready in 31 days, 2027-04-01           src/setup.py:2
 
 5 markers. Files checked: 3. Skipped, unknown type: 1.
 ```
 
-`--due` keeps the markers whose date has passed. `--marker TODO` and `--owner ana` keep one word or one owner, and each may be given more than once.
+`--due` keeps the overdue and the ready markers. `--marker TODO` and `--owner ana` keep one word or one owner, and each may be given more than once.
 
 ### Exit codes
 
@@ -184,7 +198,7 @@ The output above shows one of the five markers.
 
 ### The text of a GitHub issue
 
-`nondum check --format github` prints Markdown for a GitHub issue: the overdue and passed markers, and each wrong form whose level is `error`. A mistyped date is listed at any level, since it would otherwise never remind anyone. It prints nothing when there is nothing to remind of. It sends nothing to GitHub.
+`nondum check --format github` prints Markdown for a GitHub issue: the overdue and ready markers, and each wrong form whose level is `error`. A mistyped date is listed at any level, since it would otherwise never remind anyone. It prints nothing when there is nothing to remind of. It sends nothing to GitHub.
 
 ```console
 $ nondum check --today 2027-03-01 --format github
@@ -192,9 +206,9 @@ $ nondum check --today 2027-03-01 --format github
 
 - `src/app.rs:1` TODO (`ana`), due 2027-01-15: `drop the old flag` @ana-example
 
-### Passed
+### Ready
 
-- `src/app.rs:4` WAITING, passed on 2027-02-25: `the upstream fix`
+- `src/app.rs:4` WAITING, ready since 2027-02-25: `the upstream fix`
 
 ### Wrong form
 
@@ -237,7 +251,7 @@ jobs:
 - In both, the job fails when it could not do its work, such as with a broken `nondum.toml`. The issue then stays as it was.
 - The workflow only touches an open issue that `github-actions[bot]` wrote and whose text starts with `<!-- nondum shared-remind -->`. Keep that line. An edit below it is lost on the next run.
 - If it finds two such issues, it keeps the oldest and closes the others as not planned.
-- If you close the issue while a marker still has a passed date, the next run opens a new one.
+- If you close the issue while a marker is still ready or overdue, the next run opens a new one.
 - "Today" is the date in UTC.
 - In a public repository, GitHub disables scheduled workflows after 60 days without activity in the repository.
 - Call it once per repository, and only for your default branch: every call writes to the same issue.
@@ -253,8 +267,8 @@ exclude = ["vendor/"] # as in .gitignore, from this file's folder
 due_days = 14
 
 [levels] # a flag wins
-no_date = "info"
-passed = "warn"
+unscheduled = "info"
+ready = "warn"
 overdue = "error"
 form = "error" # lower it to adopt nondum in a repo full of old TODOs
 

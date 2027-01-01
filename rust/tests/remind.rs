@@ -21,7 +21,7 @@ fn ours(number: u32) -> Value {
     json!({
         "number": number,
         "state": "open",
-        "title": "Markers whose date has passed",
+        "title": "Markers that are ready or overdue",
         "user": { "login": BOT },
         "body": "<!-- nondum shared-remind -->\nold text\n",
     })
@@ -94,7 +94,7 @@ fn no_issue_and_a_marker_opens_one_with_the_text_of_check() {
     let issues = remind.issues();
     assert_eq!(issues.len(), 1);
     assert_eq!(issues[0]["state"], "open");
-    assert_eq!(issues[0]["title"], "Markers whose date has passed");
+    assert_eq!(issues[0]["title"], "Markers that are ready or overdue");
     assert_eq!(
         issues[0]["body"],
         "<!-- nondum shared-remind -->\n\
@@ -229,13 +229,13 @@ fn strict_fails_on_an_overdue_marker_after_the_update() {
 }
 
 #[rstest]
-#[case::passed(
-    "passed",
-    "[levels]\npassed = \"error\"\n",
+#[case::ready(
+    "ready",
+    "[levels]\nready = \"error\"\n",
     "// TODO(2020-01-01, due=2999-01-01): x\n"
 )]
 #[case::wrong_form("form", "", "// TODO drop it\n")]
-#[case::no_date("no-date", "[levels]\nno_date = \"error\"\n", "// TODO: x\n")]
+#[case::unscheduled("unscheduled", "[levels]\nunscheduled = \"error\"\n", "// TODO: x\n")]
 #[case::overdue_lowered("lowered", "[levels]\noverdue = \"warn\"\n", OVERDUE)]
 fn strict_stays_green_on_any_other_finding(
     #[case] name: &str,

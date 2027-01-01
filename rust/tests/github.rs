@@ -10,13 +10,13 @@ fn issue(repo: &Repo) -> Run {
 const OWNERS: &str = "[owners]\nana = { github = \"ana-hub\" }\n";
 
 #[test]
-fn it_lists_overdue_and_passed_and_tags_only_a_listed_owner_who_is_overdue() {
+fn it_lists_overdue_and_ready_and_tags_only_a_listed_owner_who_is_overdue() {
     let repo = Repo::new("github-text");
     repo.file("nondum.toml", OWNERS).file(
         "a.rs",
         "// TODO(ana, 2027-01-01): late\n\
          // TODO(bo, 2027-01-01): late too\n\
-         // TODO(ana, 2027-02-25): passed\n\
+         // TODO(ana, 2027-02-25): ready\n\
          // TODO(ana, 2027-06-01): later\n\
          // TODO(ana): no date\n",
     );
@@ -31,9 +31,9 @@ fn it_lists_overdue_and_passed_and_tags_only_a_listed_owner_who_is_overdue() {
          - `a.rs:1` TODO (`ana`), due 2027-01-15: `late` @ana-hub\n\
          - `a.rs:2` TODO (`bo`), due 2027-01-15: `late too`\n\
          \n\
-         ### Passed\n\
+         ### Ready\n\
          \n\
-         - `a.rs:3` TODO (`ana`), passed on 2027-02-25: `passed`\n"
+         - `a.rs:3` TODO (`ana`), ready since 2027-02-25: `ready`\n"
     );
 }
 

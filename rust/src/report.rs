@@ -6,7 +6,7 @@ use jiff::civil::Date;
 use serde::Serialize;
 
 use crate::config::{
-    Config, DEFAULT_FORM, DEFAULT_NO_DATE, DEFAULT_OVERDUE, DEFAULT_PASSED, Field, Level, Levels,
+    Config, DEFAULT_FORM, DEFAULT_OVERDUE, DEFAULT_READY, DEFAULT_UNSCHEDULED, Field, Level, Levels,
 };
 use crate::files;
 use crate::parser::{self, FormError, Marker, State};
@@ -27,25 +27,28 @@ pub struct Found {
 /// In the order to list them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Group {
-    Passed,
-    Later,
-    NoDate,
+    Overdue,
+    Ready,
+    Unscheduled,
+    Deferred,
 }
 
 impl Group {
     pub fn of(marker: &Marker, today: Date) -> Self {
         match marker.state(today) {
-            State::Overdue | State::Passed => Self::Passed,
-            State::Waiting => Self::Later,
-            State::NoDate => Self::NoDate,
+            State::Overdue => Self::Overdue,
+            State::Ready => Self::Ready,
+            State::Unscheduled => Self::Unscheduled,
+            State::Deferred => Self::Deferred,
         }
     }
 
     pub fn heading(self) -> &'static str {
         match self {
-            Self::Passed => "Passed",
-            Self::Later => "Later",
-            Self::NoDate => "No date",
+            Self::Overdue => "Overdue",
+            Self::Ready => "Ready",
+            Self::Unscheduled => "Unscheduled",
+            Self::Deferred => "Deferred",
         }
     }
 }
@@ -174,14 +177,17 @@ fn judge(path: &str, marker: Marker, config: &Config, today: Date, flags: Levels
         title => format!(": {title}"),
     };
     let date = match marker.state(today) {
-        State::Waiting => None,
-        State::NoDate => Some((
-            flags.no_date.or(levels.no_date).unwrap_or(DEFAULT_NO_DATE),
-            "no date".to_string(),
+        State::Deferred => None,
+        State::Unscheduled => Some((
+            flags
+                .unscheduled
+                .or(levels.unscheduled)
+                .unwrap_or(DEFAULT_UNSCHEDULED),
+            "unscheduled".to_string(),
         )),
-        State::Passed => marker.remind_on.map(|day| {
-            let level = flags.passed.or(levels.passed).unwrap_or(DEFAULT_PASSED);
-            (level, format!("passed on {day}"))
+        State::Ready => marker.remind_on.map(|day| {
+            let level = flags.ready.or(levels.ready).unwrap_or(DEFAULT_READY);
+            (level, format!("ready since {day}"))
         }),
         State::Overdue => marker.due.map(|due| {
             let level = flags.overdue.or(levels.overdue).unwrap_or(DEFAULT_OVERDUE);

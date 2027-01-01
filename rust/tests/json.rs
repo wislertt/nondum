@@ -66,7 +66,7 @@ fn every_key_is_always_there() {
                     "path": "src/a.rs",
                     "line": 4,
                     "level": "info",
-                    "message": "TODO: no date"
+                    "message": "TODO: unscheduled"
                 }
             ]
         })

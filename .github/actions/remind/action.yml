@@ -1,5 +1,5 @@
 name: remind
-description: "Keep one issue with the passed and overdue markers of the checked out repository"
+description: "Keep one issue with the ready and overdue markers of the checked out repository"
 
 inputs:
     strict:

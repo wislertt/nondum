@@ -12,8 +12,8 @@ use crate::scanner::Language;
 const FILE_NAME: &str = "nondum.toml";
 const DEFAULT_MARKERS: [&str; 4] = ["TODO", "FIXME", "HACK", "XXX"];
 const DEFAULT_DUE_DAYS: u32 = 14;
-pub const DEFAULT_NO_DATE: Level = Level::Info;
-pub const DEFAULT_PASSED: Level = Level::Warn;
+pub const DEFAULT_UNSCHEDULED: Level = Level::Info;
+pub const DEFAULT_READY: Level = Level::Warn;
 pub const DEFAULT_OVERDUE: Level = Level::Error;
 pub const DEFAULT_FORM: Level = Level::Error;
 
@@ -38,8 +38,8 @@ impl Level {
 #[derive(Debug, Clone, Copy, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Levels {
-    pub no_date: Option<Level>,
-    pub passed: Option<Level>,
+    pub unscheduled: Option<Level>,
+    pub ready: Option<Level>,
     pub overdue: Option<Level>,
     pub form: Option<Level>,
 }
