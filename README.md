@@ -1,3 +1,16 @@
+[![tests](https://img.shields.io/github/actions/workflow/status/wislertt/nondum/cd.yml?branch=main&label=tests&logo=github)](https://github.com/wislertt/nondum/actions/workflows/cd.yml)
+[![release](https://img.shields.io/github/actions/workflow/status/wislertt/nondum/cd.yml?branch=main&label=release&logo=github)](https://github.com/wislertt/nondum/actions/workflows/cd.yml)
+[![quality-gate-status](https://sonarcloud.io/api/project_badges/measure?project=wislertt_nondum&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=wislertt_nondum)
+[![security-rating](https://sonarcloud.io/api/project_badges/measure?project=wislertt_nondum&metric=security_rating)](https://sonarcloud.io/summary/new_code?id=wislertt_nondum)
+[![vulnerabilities](https://sonarcloud.io/api/project_badges/measure?project=wislertt_nondum&metric=vulnerabilities)](https://sonarcloud.io/summary/new_code?id=wislertt_nondum)
+[![codecov](https://codecov.io/gh/wislertt/nondum/graph/badge.svg)](https://codecov.io/gh/wislertt/nondum)
+[![crates.io](https://img.shields.io/crates/v/nondum?color=green)](https://crates.io/crates/nondum)
+[![pypi](https://img.shields.io/pypi/v/nondum.svg?color=blue)](https://pypi.org/project/nondum/)
+[![npm](https://img.shields.io/npm/v/nondum?color=red)](https://www.npmjs.com/package/nondum)
+[![status](https://img.shields.io/pypi/status/nondum)](https://pypi.org/project/nondum/)
+[![license](https://img.shields.io/pypi/l/nondum)](https://pypi.org/project/nondum/)
+[![downloads](https://static.pepy.tech/personalized-badge/nondum?period=total&units=international_system&left_color=grey&right_color=blue&left_text=pypi%20downloads)](https://pepy.tech/projects/nondum)
+
 # nondum
 
 Latin for "not yet". A small command-line tool that checks and lists the `TODO` comments of any repository, and brings one back on the day it matters. It only reads files.
