@@ -3,7 +3,7 @@ use std::path::Path;
 use jiff::civil::{Date, date};
 use rstest::rstest;
 
-use super::FormError::*;
+use super::SyntaxError::*;
 use super::*;
 use crate::scanner::{language_for, scan};
 
@@ -92,7 +92,7 @@ fn ymd(text: &str) -> Date {
 #[case("TODO(A_b-2): title", Some("A_b-2"), None, None)]
 #[case("SOMEDAY(2027-03-01): title", None, Some("2027-03-01"), None)]
 #[case("SOMEDAY(due=2027-04-01): title", None, None, Some("2027-04-01"))]
-fn valid_forms(
+fn valid_syntax(
     #[case] text: &str,
     #[case] owner: Option<&str>,
     #[case] defer: Option<&str>,
@@ -149,7 +149,7 @@ fn ordinary_text(#[case] text: &str) {
 #[case("TODO(owner=ana, 2027-03-01): x", vec![PositionAfterKey])]
 #[case("TODO(due=2027-04-01, ana): x", vec![PositionAfterKey])]
 #[case("TODO(2027-03-01, due=2027-02-28): x", vec![DueBeforeDefer])]
-fn form_errors(#[case] text: &str, #[case] errors: Vec<FormError>) {
+fn syntax_errors(#[case] text: &str, #[case] errors: Vec<SyntaxError>) {
     assert_eq!(one(text).errors, errors);
 }
 

@@ -13,7 +13,10 @@ fn no_arguments_print_the_help() {
 #[test]
 fn a_clean_folder_exits_0() {
     let repo = Repo::new("lint-clean");
-    repo.file("a.rs", "// TODO(2020-01-01): an old one has a right form\n");
+    repo.file(
+        "a.rs",
+        "// TODO(2020-01-01): an old one has the right syntax\n",
+    );
 
     let run = repo.run(&["lint"]);
 
@@ -25,7 +28,7 @@ fn a_clean_folder_exits_0() {
 }
 
 #[test]
-fn a_wrong_form_is_an_error_at_its_line() {
+fn wrong_syntax_is_an_error_at_its_line() {
     let repo = Repo::new("lint-wrong");
     repo.file("src/a.rs", "fn main() {}\n// TODO fix this\n");
     repo.file("notes.md", "<!-- TODO.md lists the rest -->\n");
@@ -43,11 +46,11 @@ fn a_wrong_form_is_an_error_at_its_line() {
 }
 
 #[test]
-fn a_lowered_form_level_only_warns() {
-    let repo = Repo::new("lint-form-warn");
+fn a_lowered_syntax_level_only_warns() {
+    let repo = Repo::new("lint-syntax-warn");
     repo.file("a.py", "# TODO fix this\n");
 
-    let run = repo.run(&["lint", "--form", "warn"]);
+    let run = repo.run(&["lint", "--syntax", "warn"]);
 
     assert_eq!(run.code, 0, "{}", run.stderr);
     assert!(run.stdout.starts_with("a.py:1: warn: "), "{}", run.stdout);

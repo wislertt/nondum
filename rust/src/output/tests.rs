@@ -15,7 +15,7 @@ fn report(source: &str) -> Report {
             path: "a.rs".to_string(),
             marker,
             github: None,
-            form: Vec::new(),
+            syntax: Vec::new(),
             date: None,
         })
         .collect();

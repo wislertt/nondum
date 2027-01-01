@@ -234,7 +234,7 @@ fn strict_fails_on_an_overdue_marker_after_the_update() {
     "[levels]\nready = \"error\"\n",
     "// TODO(2020-01-01, due=2999-01-01): x\n"
 )]
-#[case::wrong_form("form", "", "// TODO drop it\n")]
+#[case::wrong_syntax("syntax", "", "// TODO drop it\n")]
 #[case::unscheduled("unscheduled", "[levels]\nunscheduled = \"error\"\n", "// TODO: x\n")]
 #[case::overdue_lowered("lowered", "[levels]\noverdue = \"warn\"\n", OVERDUE)]
 fn strict_stays_green_on_any_other_finding(

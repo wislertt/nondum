@@ -36,7 +36,7 @@ body line
 - With only `due=`, the warning starts 14 days before it.
 - The body is the comment lines directly below at the same indent, up to code, an empty line, an empty comment line or another marker. A comment after code has no body.
 
-`todo: x` and "see the TODO list" are ordinary text. `TODO fix this`, without the colon, is a wrong form.
+`todo: x` and "see the TODO list" are ordinary text. `TODO fix this`, without the colon, is a syntax error.
 
 ## Commands
 
@@ -78,7 +78,7 @@ WAITING = ["defer", "link"]
 due = false
 ```
 
-### lint: the form
+### lint: the syntax
 
 ```console
 $ nondum lint
@@ -87,7 +87,7 @@ src/setup.py:1: error: TODO: no `:` before the title
 1 error, 0 warnings, 0 info. Files checked: 3. Skipped, unknown type: 1.
 ```
 
-### check: the dates and the form
+### check: the dates and the syntax
 
 ```console
 $ nondum check --today 2027-03-01
@@ -107,9 +107,9 @@ A flag sets the level of one finding to `info`, `warn` or `error`:
 | `--unscheduled` | a marker with no date  | `info`  |
 | `--ready`       | a defer date that came | `warn`  |
 | `--overdue`     | an overdue marker      | `error` |
-| `--form`        | a wrong form           | `error` |
+| `--syntax`      | a syntax error         | `error` |
 
-`lint` takes `--form` only. It also covers forbidden words and required fields.
+`lint` takes `--syntax` only. It also covers forbidden words and required fields.
 
 A marker is ready from its defer date on. It is overdue only from the day after its due date.
 
@@ -198,7 +198,7 @@ The output above shows one of the five markers.
 
 ### The text of a GitHub issue
 
-`nondum check --format github` prints Markdown for a GitHub issue: the overdue and ready markers, and each wrong form whose level is `error`. A mistyped date is listed at any level, since it would otherwise never remind anyone. It prints nothing when there is nothing to remind of. It sends nothing to GitHub.
+`nondum check --format github` prints Markdown for a GitHub issue: the overdue and ready markers, and each syntax error whose level is `error`. A mistyped date is listed at any level, since it would otherwise never remind anyone. It prints nothing when there is nothing to remind of. It sends nothing to GitHub.
 
 ```console
 $ nondum check --today 2027-03-01 --format github
@@ -210,7 +210,7 @@ $ nondum check --today 2027-03-01 --format github
 
 - `src/app.rs:4` WAITING, ready since 2027-02-25: `the upstream fix`
 
-### Wrong form
+### Syntax errors
 
 - `src/setup.py:1` ``TODO: no `:` before the title``
 ```
@@ -270,7 +270,7 @@ due_days = 14
 unscheduled = "info"
 ready = "warn"
 overdue = "error"
-form = "error" # lower it to adopt nondum in a repo full of old TODOs
+syntax = "error" # lower it to adopt nondum in a repo full of old TODOs
 
 [markers.TODO] # [markers] replaces the default words
 

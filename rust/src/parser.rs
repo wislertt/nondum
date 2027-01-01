@@ -15,7 +15,7 @@ pub struct DueRule {
 pub type Rules = BTreeMap<String, DueRule>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum FormError {
+pub enum SyntaxError {
     MissingColon,
     StraySpace,
     UnclosedParen,
@@ -32,7 +32,7 @@ pub enum FormError {
     DueBeforeDefer,
 }
 
-impl fmt::Display for FormError {
+impl fmt::Display for SyntaxError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
             Self::MissingColon => write!(f, "no `:` before the title"),
@@ -66,7 +66,7 @@ pub struct Marker {
     pub title: String,
     pub body: String,
     pub links: Vec<String>,
-    pub errors: Vec<FormError>,
+    pub errors: Vec<SyntaxError>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -214,7 +214,7 @@ fn marker(word: &str, rule: DueRule, rest: &str, line: usize) -> Marker {
         let (list, tail) = match inside.split_once(')') {
             Some(parts) => parts,
             None => {
-                errors.push(FormError::UnclosedParen);
+                errors.push(SyntaxError::UnclosedParen);
                 let end = inside.find(':').unwrap_or(inside.len());
                 inside.split_at(end)
             }
@@ -224,25 +224,25 @@ fn marker(word: &str, rule: DueRule, rest: &str, line: usize) -> Marker {
         spaced |= after.len() != tail.len() && after.starts_with(':');
     }
     if spaced {
-        errors.push(FormError::StraySpace);
+        errors.push(SyntaxError::StraySpace);
     }
     let title = match after.strip_prefix(':') {
         Some(title) => title,
         None => {
-            if !errors.contains(&FormError::UnclosedParen) {
-                errors.push(FormError::MissingColon);
+            if !errors.contains(&SyntaxError::UnclosedParen) {
+                errors.push(SyntaxError::MissingColon);
             }
             after
         }
     }
     .trim();
     if title.is_empty() {
-        errors.push(FormError::MissingTitle);
+        errors.push(SyntaxError::MissingTitle);
     }
     if let (Some(defer), Some(due)) = (fields.defer, fields.due)
         && due < defer
     {
-        errors.push(FormError::DueBeforeDefer);
+        errors.push(SyntaxError::DueBeforeDefer);
     }
     let due = fields.due.or_else(|| {
         let defer = fields.defer.filter(|_| rule.from_defer)?;
@@ -285,15 +285,15 @@ struct Fields {
 }
 
 impl Fields {
-    fn read(&mut self, list: &str, errors: &mut Vec<FormError>) {
+    fn read(&mut self, list: &str, errors: &mut Vec<SyntaxError>) {
         if list.trim().is_empty() {
-            errors.push(FormError::EmptyParens);
+            errors.push(SyntaxError::EmptyParens);
             return;
         }
         let mut keyed = false;
         for field in list.split(',').map(str::trim) {
             if field.is_empty() {
-                errors.push(FormError::EmptyField);
+                errors.push(SyntaxError::EmptyField);
             } else if let Some((key, value)) = field.split_once('=') {
                 keyed = true;
                 let value = value.trim();
@@ -301,22 +301,22 @@ impl Fields {
                     "owner" => self.owner(value, errors),
                     "defer" => date_into(&mut self.defer, "defer", value, errors),
                     "due" => date_into(&mut self.due, "due", value, errors),
-                    key => errors.push(FormError::UnknownField(key.to_string())),
+                    key => errors.push(SyntaxError::UnknownField(key.to_string())),
                 }
             } else {
                 if keyed {
-                    errors.push(FormError::PositionAfterKey);
+                    errors.push(SyntaxError::PositionAfterKey);
                 }
                 if field.starts_with(|c: char| c.is_ascii_digit()) {
                     if self.defer.is_some() && !keyed {
-                        errors.push(FormError::SecondDate);
+                        errors.push(SyntaxError::SecondDate);
                         keep_earliest(&mut self.defer, field, errors);
                     } else {
                         date_into(&mut self.defer, "defer", field, errors);
                     }
                 } else {
                     if self.defer.is_some() && !keyed {
-                        errors.push(FormError::OwnerAfterDate);
+                        errors.push(SyntaxError::OwnerAfterDate);
                     }
                     self.owner(field, errors);
                 }
@@ -324,11 +324,11 @@ impl Fields {
         }
     }
 
-    fn owner(&mut self, value: &str, errors: &mut Vec<FormError>) {
+    fn owner(&mut self, value: &str, errors: &mut Vec<SyntaxError>) {
         if !is_owner_name(value) {
-            errors.push(FormError::BadOwner(value.to_string()));
+            errors.push(SyntaxError::BadOwner(value.to_string()));
         } else if self.owner.is_some() {
-            errors.push(FormError::RepeatedField("owner"));
+            errors.push(SyntaxError::RepeatedField("owner"));
         } else {
             self.owner = Some(value.to_string());
         }
@@ -342,17 +342,22 @@ pub fn is_owner_name(text: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
-fn date_into(slot: &mut Option<Date>, key: &'static str, value: &str, errors: &mut Vec<FormError>) {
+fn date_into(
+    slot: &mut Option<Date>,
+    key: &'static str,
+    value: &str,
+    errors: &mut Vec<SyntaxError>,
+) {
     if slot.is_some() {
-        errors.push(FormError::RepeatedField(key));
+        errors.push(SyntaxError::RepeatedField(key));
     }
     keep_earliest(slot, value, errors);
 }
 
-fn keep_earliest(slot: &mut Option<Date>, value: &str, errors: &mut Vec<FormError>) {
+fn keep_earliest(slot: &mut Option<Date>, value: &str, errors: &mut Vec<SyntaxError>) {
     match parse_date(value) {
         Some(date) => *slot = Some(slot.map_or(date, |old| old.min(date))),
-        None => errors.push(FormError::BadDate(value.to_string())),
+        None => errors.push(SyntaxError::BadDate(value.to_string())),
     }
 }
 

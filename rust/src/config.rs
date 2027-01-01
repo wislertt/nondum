@@ -15,7 +15,7 @@ const DEFAULT_DUE_DAYS: u32 = 14;
 pub const DEFAULT_UNSCHEDULED: Level = Level::Info;
 pub const DEFAULT_READY: Level = Level::Warn;
 pub const DEFAULT_OVERDUE: Level = Level::Error;
-pub const DEFAULT_FORM: Level = Level::Error;
+pub const DEFAULT_SYNTAX: Level = Level::Error;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, ValueEnum)]
 #[serde(rename_all = "lowercase")]
@@ -41,7 +41,7 @@ pub struct Levels {
     pub unscheduled: Option<Level>,
     pub ready: Option<Level>,
     pub overdue: Option<Level>,
-    pub form: Option<Level>,
+    pub syntax: Option<Level>,
 }
 
 #[derive(Debug, Clone, Copy, Deserialize)]

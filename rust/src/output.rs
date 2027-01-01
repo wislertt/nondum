@@ -118,7 +118,7 @@ pub fn list_text(report: &Report, found: &[&Found], colour: Colour) -> String {
             colour.paint(BOLD, &title),
             colour.paint(DIM, &format!("{row:width$}{place}")),
         ));
-        for problem in &one.form {
+        for problem in &one.syntax {
             text.push_str(&format!(
                 "    {}: {}\n",
                 colour.level(problem.level),
@@ -251,7 +251,7 @@ pub fn github(report: &Report) -> String {
             State::Deferred | State::Unscheduled => {}
         }
         let listed = |problem: &&Problem| problem.level == Level::Error || problem.bad_date;
-        for problem in one.form.iter().filter(listed) {
+        for problem in one.syntax.iter().filter(listed) {
             wrong.push(format!("- {at} {}", code(&shortened(&problem.message))));
         }
     }
@@ -260,7 +260,7 @@ pub fn github(report: &Report) -> String {
     for (heading, lines) in [
         ("Overdue", overdue),
         ("Ready", ready),
-        ("Wrong form", wrong),
+        ("Syntax errors", wrong),
     ] {
         let mut start = format!("### {heading}\n\n");
         if !text.is_empty() {

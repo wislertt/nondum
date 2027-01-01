@@ -43,7 +43,7 @@ fn a_flag_lowers_a_level() {
 
 #[test]
 fn a_mistyped_date_is_reported_too() {
-    let repo = Repo::new("check-form");
+    let repo = Repo::new("check-syntax");
     repo.file("a.rs", "// TODO(2027-02-30): typo\n");
 
     let run = repo.run(&["check", "--today", TODAY]);

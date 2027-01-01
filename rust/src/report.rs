@@ -6,10 +6,11 @@ use jiff::civil::Date;
 use serde::Serialize;
 
 use crate::config::{
-    Config, DEFAULT_FORM, DEFAULT_OVERDUE, DEFAULT_READY, DEFAULT_UNSCHEDULED, Field, Level, Levels,
+    Config, DEFAULT_OVERDUE, DEFAULT_READY, DEFAULT_SYNTAX, DEFAULT_UNSCHEDULED, Field, Level,
+    Levels,
 };
 use crate::files;
-use crate::parser::{self, FormError, Marker, State};
+use crate::parser::{self, Marker, State, SyntaxError};
 use crate::scanner::{Language, language_for, language_for_script, scan};
 
 pub struct Found {
@@ -18,8 +19,8 @@ pub struct Found {
     pub marker: Marker,
     /// The owner's GitHub login, when the config lists it.
     pub github: Option<String>,
-    /// The wrong form, forbidden words and missing fields.
-    pub form: Vec<Problem>,
+    /// The wrong syntax, forbidden words and missing fields.
+    pub syntax: Vec<Problem>,
     /// What the date says today.
     pub date: Option<Problem>,
 }
@@ -145,8 +146,8 @@ fn judge(path: &str, marker: Marker, config: &Config, today: Date, flags: Levels
     };
     let word = &marker.word;
     let forbidden = config.forbidden.contains(word);
-    let is_bad_date = |error: &FormError| matches!(error, FormError::BadDate(_));
-    // A forbidden word has to go, so its form and fields are not judged.
+    let is_bad_date = |error: &SyntaxError| matches!(error, SyntaxError::BadDate(_));
+    // A forbidden word has to go, so its syntax and fields are not judged.
     let messages = if forbidden {
         let bad_date = marker.errors.iter().any(is_bad_date);
         vec![(format!("{word}: forbidden word"), bad_date)]
@@ -167,10 +168,10 @@ fn judge(path: &str, marker: Marker, config: &Config, today: Date, flags: Levels
             .map(|(message, bad_date)| (format!("{word}: {message}"), bad_date))
             .collect()
     };
-    let form_level = flags.form.or(levels.form).unwrap_or(DEFAULT_FORM);
-    let form = messages
+    let syntax_level = flags.syntax.or(levels.syntax).unwrap_or(DEFAULT_SYNTAX);
+    let syntax = messages
         .into_iter()
-        .map(|(message, bad_date)| problem(form_level, message, bad_date))
+        .map(|(message, bad_date)| problem(syntax_level, message, bad_date))
         .collect();
     let title = match marker.title.as_str() {
         "" => String::new(),
@@ -204,7 +205,7 @@ fn judge(path: &str, marker: Marker, config: &Config, today: Date, flags: Levels
         path: path.to_string(),
         marker,
         github,
-        form,
+        syntax,
         date,
     }
 }

@@ -18,7 +18,7 @@ console.log(JSON.stringify(PLATFORM_TARGETS.map((target) => target.packageName))
 """
 # the compiler is a dependency, so it gets no way to ask for an upload token
 NO_TOKEN_ACCESS = {"ACTIONS_ID_TOKEN_REQUEST_TOKEN": "", "ACTIONS_ID_TOKEN_REQUEST_URL": ""}
-WRONG_FORM = "# TODO water the plants\n"
+WRONG_SYNTAX = "# TODO water the plants\n"
 
 
 class NpmMixin(BunSpace, NodeLibSpace):
@@ -71,7 +71,7 @@ class NpmMixin(BunSpace, NodeLibSpace):
                 ["npm", "install", "--no-audit", "--no-fund", "--registry", registry_url, spec],
                 cwd=folder,
             )
-            (folder / "wrong.py").write_text(WRONG_FORM, encoding="utf-8")
+            (folder / "wrong.py").write_text(WRONG_SYNTAX, encoding="utf-8")
             npx = ["npx", "--no-install", MAIN_PACKAGE]
             shown = self.ctx.run([*npx, "--version"], cwd=folder, capture_output=True)
             linted = self.ctx.run([*npx, "lint", "wrong.py"], cwd=folder, check=False)
@@ -81,6 +81,6 @@ class NpmMixin(BunSpace, NodeLibSpace):
             console.error(f"`npx nondum --version` printed {shown.stdout!r}", markup=False)
             raise typer.Exit(1)
         if linted.returncode != 1:
-            console.error(f"`npx nondum lint` on a wrong form exited {linted.returncode}, not 1")
+            console.error(f"`npx nondum lint` on wrong syntax exited {linted.returncode}, not 1")
             raise typer.Exit(1)
         console.success(f"npm installed and ran {spec}")

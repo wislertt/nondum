@@ -101,14 +101,14 @@ fn a_level_comes_from_the_file_and_a_flag_wins() {
     let repo = Repo::new("config-levels");
     repo.file(
         "nondum.toml",
-        "[levels]\noverdue = \"warn\"\nform = \"info\"\n",
+        "[levels]\noverdue = \"warn\"\nsyntax = \"info\"\n",
     )
     .file("a.rs", "// TODO(2020-01-01): old\n// TODO no colon\n");
 
     assert_eq!(repo.run(&["check", "--today", TODAY]).code, 0);
     let strict = repo.run(&["check", "--today", TODAY, "--overdue", "error"]);
     assert_eq!(strict.code, 1, "{}", strict.stdout);
-    assert_eq!(repo.run(&["lint", "--form", "error"]).code, 1);
+    assert_eq!(repo.run(&["lint", "--syntax", "error"]).code, 1);
 }
 
 #[test]

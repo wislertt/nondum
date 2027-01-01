@@ -38,18 +38,18 @@ fn it_lists_overdue_and_ready_and_tags_only_a_listed_owner_who_is_overdue() {
 }
 
 #[test]
-fn a_wrong_form_is_listed_so_a_mistyped_date_still_reminds() {
-    let repo = Repo::new("github-form");
+fn wrong_syntax_is_listed_so_a_mistyped_date_still_reminds() {
+    let repo = Repo::new("github-syntax");
     repo.file("a.rs", "// TODO(2027-13-01): typo\n");
 
     assert_eq!(
         issue(&repo).stdout,
-        "### Wrong form\n\n- `a.rs:1` ``TODO: `2027-13-01` is not a date (YYYY-MM-DD)``\n"
+        "### Syntax errors\n\n- `a.rs:1` ``TODO: `2027-13-01` is not a date (YYYY-MM-DD)``\n"
     );
 }
 
 #[rstest]
-#[case::form(
+#[case::syntax(
     "// TODO(2027-13-01): ship it\n",
     "TODO: `2027-13-01` is not a date (YYYY-MM-DD)"
 )]
@@ -64,7 +64,7 @@ fn a_mistyped_date_is_listed_at_any_level(
         "github-date-{}-{level}",
         context.description.unwrap()
     ));
-    let config = format!("forbidden = [\"XXX\"]\n[levels]\nform = \"{level}\"\n");
+    let config = format!("forbidden = [\"XXX\"]\n[levels]\nsyntax = \"{level}\"\n");
     repo.file("nondum.toml", &config).file("a.rs", code);
 
     let run = issue(&repo);

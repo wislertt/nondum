@@ -14,7 +14,7 @@ mod parser;
 mod report;
 mod scanner;
 
-use config::{DEFAULT_FORM, DEFAULT_OVERDUE, DEFAULT_READY, DEFAULT_UNSCHEDULED, Level, Levels};
+use config::{DEFAULT_OVERDUE, DEFAULT_READY, DEFAULT_SYNTAX, DEFAULT_UNSCHEDULED, Level, Levels};
 use output::Colour;
 use report::{Found, Group, Problem, Report};
 
@@ -35,14 +35,14 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Check the form: wrong forms, forbidden words and missing fields.
+    /// Check the syntax, forbidden words and missing fields.
     Lint {
         #[command(flatten)]
         common: Common,
         #[arg(long, value_enum, default_value_t = Format::Text)]
         format: Format,
     },
-    /// Check the dates, and the form.
+    /// Check the dates, and the syntax.
     Check {
         #[command(flatten)]
         common: Common,
@@ -83,9 +83,9 @@ struct Common {
     #[arg(
         long,
         value_enum,
-        help = level_help("a wrong form, forbidden word or missing field", DEFAULT_FORM)
+        help = level_help("wrong syntax, a forbidden word or a missing field", DEFAULT_SYNTAX)
     )]
-    form: Option<Level>,
+    syntax: Option<Level>,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -148,7 +148,7 @@ fn read(common: &Common, flags: Levels) -> Result<Report, String> {
         common.paths.as_slice()
     };
     let flags = Levels {
-        form: common.form,
+        syntax: common.syntax,
         ..flags
     };
     report::read(paths, today, flags)
@@ -172,7 +172,7 @@ fn run(command: Command) -> Result<(String, ExitCode), String> {
         Command::Lint { common, format } => {
             let report = read(&common, Levels::default())?;
             let found: Vec<&Found> = report.found.iter().collect();
-            let problems: Vec<&Problem> = found.iter().flat_map(|one| &one.form).collect();
+            let problems: Vec<&Problem> = found.iter().flat_map(|one| &one.syntax).collect();
             let output = match format {
                 Format::Text => {
                     output::problems_text(&report, &problems, colour(&std::io::stdout()))
@@ -192,13 +192,13 @@ fn run(command: Command) -> Result<(String, ExitCode), String> {
                 unscheduled,
                 ready,
                 overdue,
-                form: None,
+                syntax: None,
             };
             let report = read(&common, flags)?;
             let found: Vec<&Found> = report.found.iter().collect();
             let problems: Vec<&Problem> = found
                 .iter()
-                .flat_map(|one| one.form.iter().chain(&one.date))
+                .flat_map(|one| one.syntax.iter().chain(&one.date))
                 .collect();
             let output = match format {
                 CheckFormat::Text => {
@@ -242,7 +242,8 @@ fn run(command: Command) -> Result<(String, ExitCode), String> {
             let output = match format {
                 Format::Text => output::list_text(&report, &found, colour(&std::io::stdout())),
                 Format::Json => {
-                    let problems: Vec<&Problem> = found.iter().flat_map(|one| &one.form).collect();
+                    let problems: Vec<&Problem> =
+                        found.iter().flat_map(|one| &one.syntax).collect();
                     output::json(report.today, &found, &problems)
                 }
             };
