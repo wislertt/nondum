@@ -8,7 +8,7 @@ editable.repo = "    packageRules: [\n        {\n            // @types/node foll
 
 [managed-content.".github/settings.yml"]
 template = "bakelib.spaces.github_settings:github-settings.yml"
-hash = "sha256:f55f17a71a7a7f2ced4f4fbc65c7427e4ef158d160eea07f336e76b158f5cda4"
+hash = "sha256:47da6d0039bdb2266b75e44468c61872c054ec55ffe3fc226c4651ece16c62e0"
 
 [managed-content.".github/workflows/build.yml"]
 template = "bakelib.spaces.github_actions:build.yml"

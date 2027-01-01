@@ -19,6 +19,7 @@ from scripts.bakefile.mixins import (
     NpmMixin,
     RootPythonLintMixin,
     RootPythonTestMixin,
+    RulesetsMixin,
     WheelMixin,
 )
 
@@ -33,6 +34,7 @@ class MyBakebook(
     RustSpace,
     PythonSpace,
     NpmMixin,
+    RulesetsMixin,
     ZervFlowFactory,
     ZervFlowGitHubSettingsSpace,
     SecurityGitHubActionsSpace,
