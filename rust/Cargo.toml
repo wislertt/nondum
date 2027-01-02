@@ -2,7 +2,7 @@
 name = "nondum"
 version = "0.0.0" # Use git tag
 edition = "2024"
-description = "Check and list TODO-style comment markers, with owners and dates."
+description = "A TODO tracker. Get things done at the right time. Nothing gets forgotten."
 license = "Apache-2.0"
 repository = "https://github.com/wislertt/nondum"
 keywords = ["cli", "comments", "lint", "todo"]

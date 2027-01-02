@@ -20,7 +20,9 @@
 
 # nondum
 
-Latin for "not yet". A small command-line tool that checks and lists the `TODO` comments of any repository, and brings one back on the day it matters. It only reads files.
+A TODO tracker. Get things done at the right time. Nothing gets forgotten.
+
+nondum is Latin for "not yet": a command-line tool that checks and lists comment markers such as `TODO` in any repository, and it only reads files.
 
 ```text
 TODO(ana, 2027-01-15, due=2027-01-31): drop the old flag

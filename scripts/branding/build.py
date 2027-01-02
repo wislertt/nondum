@@ -15,7 +15,6 @@ OUT = brand.HERE.parents[1] / "docs" / "site" / "img" / "brand"
 OG_W, OG_H = 1200, 630
 OG_WORD_W = 640
 OG_TAG_SIZE = 30
-OG_LINE = 46
 OG_GAP = 72
 TOUCH = 180
 # the clock spans 75% of the icon, inside the corners iOS rounds off
@@ -61,19 +60,18 @@ def og_card(mode):
     colours = brand.MODES[mode]
     word, (x, y, w, h) = brand.wordmark_parts(mode)
     scale = OG_WORD_W / w
-    top = (OG_H - (h * scale + OG_GAP + OG_LINE * (len(brand.TAGLINE) - 1))) / 2
+    top = (OG_H - (h * scale + OG_GAP)) / 2
     body = f'<rect width="{OG_W}" height="{OG_H}" fill="{colours["surface"]}"/>'
     body += (
         f'<g transform="translate({brand.num((OG_W - OG_WORD_W) / 2 - x * scale)} '
         f'{brand.num(top - y * scale)}) scale({brand.num(scale)})">{word}</g>'
     )
-    for row, line in enumerate(brand.TAGLINE):
-        d, width = brand.text(line, brand.TAG_FONT, OG_TAG_SIZE)
-        tx, ty = (OG_W - width) / 2, top + h * scale + OG_GAP + row * OG_LINE
-        body += (
-            f'<path transform="translate({brand.num(tx)} {brand.num(ty)})" '
-            f'd="{d}" fill="{colours["ink"]}"/>'
-        )
+    d, width = brand.text(brand.TAGLINE, brand.TAG_FONT, OG_TAG_SIZE)
+    tx, ty = (OG_W - width) / 2, top + h * scale + OG_GAP
+    body += (
+        f'<path transform="translate({brand.num(tx)} {brand.num(ty)})" '
+        f'd="{d}" fill="{colours["ink"]}"/>'
+    )
     return sized(OG_W, OG_H, f"0 0 {OG_W} {OG_H}", body)
 
 
