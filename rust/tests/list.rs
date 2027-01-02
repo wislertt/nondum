@@ -316,7 +316,7 @@ fn groups(groups: &[(&str, &[String])]) -> String {
         .iter()
         .map(|(heading, markers)| format!("{heading}\n\n{}", markers.join("\n")))
         .collect();
-    format!("{}\n{TOTAL}", blocks.join("\n"))
+    format!("{}\n{TOTAL}", blocks.join("\n\n"))
 }
 
 #[test]
@@ -333,14 +333,125 @@ fn groups_by_status_stand_in_the_order_of_the_states() {
 }
 
 #[test]
-fn groups_by_marker_stand_by_name() {
+fn groups_by_marker_leave_the_word_out_and_start_with_todo() {
+    let without_word = |marker: String, word: &str| {
+        let space = " ".repeat(word.len() + 2);
+        marker
+            .replacen(&format!("{word}  "), "", 1)
+            .replacen("   ", &format!("   {space}"), 1)
+    };
     assert_eq!(
         grouped("marker"),
         groups(&[
-            ("HACK 1", &[overdue()]),
-            ("TODO 3", &[wrong(), ready(), deferred()]),
+            (
+                "TODO 3",
+                &[wrong(), ready(), deferred()].map(|marker| without_word(marker, "TODO"))
+            ),
+            ("HACK 1", &[without_word(overdue(), "HACK")]),
         ])
     );
+}
+
+/// The headings of a list with groups: each is the line above an empty one.
+fn headings(repo: &Repo, args: &[&str]) -> Vec<String> {
+    let run = repo.run(&[&["list", "--today", TODAY], args].concat());
+    assert_eq!(run.code, 0, "{}", run.stderr);
+    let lines: Vec<&str> = run.stdout.lines().collect();
+    lines
+        .windows(2)
+        .filter(|pair| pair[1].is_empty() && !pair[0].is_empty() && !pair[0].starts_with(' '))
+        .map(|pair| pair[0].to_string())
+        .collect()
+}
+
+#[test]
+fn groups_by_marker_follow_the_config_then_its_forbidden_words() {
+    let repo = Repo::new("list-by-marker-config");
+    let code = "// ALPHA: x\n// MIKE: x\n// ZULU: x\n// BAD: x\n// WORSE: x\n";
+    repo.file("a.rs", code).file(
+        "nondum.toml",
+        "forbidden = [\"WORSE\", \"BAD\", \"WORSE\"]\n\
+         [markers.ZULU.levels]\nready = \"info\"\n[markers.ALPHA]\n[markers.MIKE]\n",
+    );
+    let order = ["ZULU 1", "ALPHA 1", "MIKE 1", "WORSE 1", "BAD 1"];
+    assert_eq!(headings(&repo, &["--group-by", "marker"]), order);
+
+    repo.file(
+        "nondum.toml",
+        "forbidden = [\"WORSE\", \"BAD\"]\nmarkers = { ZULU = {}, ALPHA = {}, MIKE = {} }\n",
+    );
+    assert_eq!(headings(&repo, &["--group-by", "marker"]), order);
+}
+
+#[test]
+fn groups_by_marker_follow_the_first_config_of_several() {
+    let repo = Repo::new("list-by-marker-repos");
+    repo.file("one/.git/HEAD", "")
+        .file("one/nondum.toml", "[markers.ZULU]\n[markers.MIKE]\n")
+        .file("one/a.rs", "// MIKE: x\n// ZULU: x\n")
+        .file("two/.git/HEAD", "")
+        .file(
+            "two/nondum.toml",
+            "[markers.GOLF]\n[markers.ALPHA]\n[markers.MIKE]\n",
+        )
+        .file("two/b.rs", "// ALPHA: x\n// GOLF: x\n// MIKE: x\n");
+
+    assert_eq!(
+        headings(&repo, &["one", "two", "--group-by", "marker"]),
+        ["ZULU 1", "MIKE 2", "ALPHA 1", "GOLF 1"]
+    );
+    assert_eq!(
+        headings(&repo, &["two", "one", "--group-by", "marker"]),
+        ["GOLF 1", "ALPHA 1", "MIKE 2", "ZULU 1"]
+    );
+}
+
+#[test]
+fn several_groupings_share_one_heading_the_first_one_outside() {
+    let repo = Repo::new("list-by-several");
+    repo.file(
+        "a.rs",
+        "// HACK(ana): a\n// TODO(bo): b\n// TODO: c\n// TODO(ana): d\n// TODO(ana): e\n",
+    );
+
+    assert_eq!(
+        headings(&repo, &["--group-by", "owner,marker"]),
+        [
+            "ana · TODO 2",
+            "ana · HACK 1",
+            "bo · TODO 1",
+            "No owner · TODO 1"
+        ]
+    );
+    assert_eq!(
+        headings(&repo, &["--group-by", "marker,status,owner,file"]),
+        [
+            "TODO · Unscheduled · ana · a.rs 2",
+            "TODO · Unscheduled · bo · a.rs 1",
+            "TODO · Unscheduled · No owner · a.rs 1",
+            "HACK · Unscheduled · ana · a.rs 1",
+        ]
+    );
+    let text = repo.run(&["list", "--group-by", "owner,marker"]).stdout;
+    assert!(
+        text.starts_with(&format!("ana · TODO 2\n\n{}", head("● d", "unscheduled"))),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_grouping_named_twice_cannot_run() {
+    let repo = Repo::new("list-by-twice");
+
+    for args in [
+        &["--group-by", "marker,owner,marker"][..],
+        &["--group-by", "marker", "--group-by", "owner"],
+    ] {
+        let run = repo.run(&[&["list"], args].concat());
+
+        assert_eq!(run.code, 2, "{args:?}: {}", run.stdout);
+        assert!(run.stderr.contains("--group-by"), "{}", run.stderr);
+    }
 }
 
 #[test]

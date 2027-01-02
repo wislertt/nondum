@@ -1,6 +1,7 @@
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
 
 use jiff::civil::Date;
 use serde::Serialize;
@@ -9,7 +10,7 @@ use crate::config::{
     Config, DEFAULT_OVERDUE, DEFAULT_READY, DEFAULT_SYNTAX, DEFAULT_UNSCHEDULED, Field, Level,
     Levels,
 };
-use crate::files;
+use crate::files::{self, Collected};
 use crate::parser::{self, Marker, State, SyntaxError};
 use crate::scanner::{Language, language_for, language_for_script, scan};
 
@@ -87,6 +88,8 @@ pub struct Report {
     pub today: Date,
     /// In order of path and line.
     pub found: Vec<Found>,
+    /// Each `nondum.toml` of the run, in the order of the paths.
+    pub configs: Vec<Arc<Config>>,
     pub checked: usize,
     pub unknown: usize,
 }
@@ -95,13 +98,15 @@ pub fn read(paths: &[PathBuf], today: Date, flags: Levels) -> Result<Report, Str
     let here = std::env::current_dir()
         .and_then(fs::canonicalize)
         .map_err(|error| format!("current folder: {error}"))?;
+    let Collected { files, configs } = files::collect(paths)?;
     let mut report = Report {
         today,
         found: Vec::new(),
+        configs,
         checked: 0,
         unknown: 0,
     };
-    for (path, config) in files::collect(paths)? {
+    for (path, config) in files {
         let shown = relative(&path, &here);
         let fail = |error: std::io::Error| format!("{shown}: {error}");
         let Some(language) = language(&path, &config).map_err(fail)? else {

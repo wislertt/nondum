@@ -1,5 +1,6 @@
 use std::ffi::OsStr;
 use std::path::Path;
+use std::sync::Arc;
 
 use super::*;
 use crate::config::Config;
@@ -20,6 +21,7 @@ fn report(source: &str) -> Report {
         })
         .collect();
     Report {
+        configs: vec![Arc::new(config)],
         today: "2027-03-01".parse().expect("a date"),
         found,
         checked: 1,
@@ -39,15 +41,15 @@ fn colour_needs_a_terminal_and_an_unset_or_empty_no_color() {
     assert!(!paints(false, None));
 }
 
-fn shown(report: &Report, view: View, colour: bool) -> String {
+fn shown(report: &Report, layout: Layout, colour: bool) -> String {
     let found: Vec<&Found> = report.found.iter().collect();
-    list_text(report, &found, &view, Colour(colour))
+    list_text(report, &found, &layout, Colour(colour))
 }
 
-fn view(width: usize) -> View {
-    View {
+fn layout(width: usize) -> Layout {
+    Layout {
         look: Look::List,
-        group_by: None,
+        group_by: Vec::new(),
         body: true,
         width,
         cut: true,
@@ -58,7 +60,7 @@ fn view(width: usize) -> View {
 fn a_list_in_a_terminal_colours_each_part_and_keeps_codes_of_a_comment_out() {
     let report = report("// TODO(ana, 2027-01-01): red \u{1b}[31m\u{9b}2Jdone\n// so \u{1b}[2J\n");
 
-    let text = shown(&report, view(40), true);
+    let text = shown(&report, layout(40), true);
 
     assert_eq!(
         text,
@@ -75,7 +77,7 @@ fn a_list_in_a_terminal_colours_each_part_and_keeps_codes_of_a_comment_out() {
 fn a_deferred_marker_is_dim_on_every_line() {
     let report = report("// TODO(ana, 2027-05-01): c\n// why\n");
 
-    let text = shown(&report, view(30), true);
+    let text = shown(&report, layout(30), true);
 
     assert!(
         text.starts_with(
@@ -97,9 +99,9 @@ fn each_state_has_its_colour_in_headings_marks_and_counts() {
          // TODO: e\n",
     );
     report.found[4].syntax.push(problem(Level::Warn, "TODO: m"));
-    let grouped = View {
-        group_by: Some(GroupBy::Status),
-        ..view(80)
+    let grouped = Layout {
+        group_by: vec![GroupBy::Status],
+        ..layout(80)
     };
 
     let text = shown(&report, grouped, true);
@@ -123,16 +125,35 @@ fn each_state_has_its_colour_in_headings_marks_and_counts() {
 }
 
 #[test]
+fn a_heading_of_several_groupings_has_bold_names_and_dim_dots() {
+    let grouped = Layout {
+        group_by: vec![GroupBy::Owner, GroupBy::Marker, GroupBy::Status],
+        ..layout(30)
+    };
+
+    let text = shown(&report("// TODO(ana, 2027-02-20): a\n"), grouped, true);
+
+    assert!(
+        text.starts_with(
+            "\x1b[1mana\x1b[0m\x1b[2m · \x1b[0m\x1b[1mTODO\x1b[0m\x1b[2m · \x1b[0m\
+             \x1b[33mReady\x1b[0m \x1b[2m1\x1b[0m\n\n\
+             \x1b[33m●\x1b[0m \x1b[1ma\x1b[0m                \x1b[33m5 days left"
+        ),
+        "{text:?}"
+    );
+}
+
+#[test]
 fn what_does_not_fit_in_a_terminal_is_cut_by_characters() {
     let report = report("// TODO: größer als die Zeile\n// größer als die Zeile\n");
 
-    let text = shown(&report, view(30), false);
+    let text = shown(&report, layout(30), false);
 
     assert_eq!(
         text.lines().take(2).collect::<Vec<_>>(),
         ["● TODO  größer a…  unscheduled", "  größer als die Zeile"]
     );
-    let text = shown(&report, view(14), false);
+    let text = shown(&report, layout(14), false);
     assert_eq!(text.lines().nth(1), Some("  größer als…"));
 }
 
@@ -140,7 +161,7 @@ fn what_does_not_fit_in_a_terminal_is_cut_by_characters() {
 fn a_narrow_terminal_cuts_the_title_and_never_the_timing() {
     let report = report("// TODO(ana, 2027-01-01): drop the old flag\n// why it has to go now\n");
 
-    let text = shown(&report, view(20), false);
+    let text = shown(&report, layout(20), false);
 
     assert_eq!(
         text.lines().take(3).collect::<Vec<_>>(),
@@ -151,7 +172,7 @@ fn a_narrow_terminal_cuts_the_title_and_never_the_timing() {
         ]
     );
     for width in [0, 1] {
-        let text = shown(&report, view(width), false);
+        let text = shown(&report, layout(width), false);
         assert!(text.contains("45 days late"), "{text:?}");
     }
 }
@@ -160,7 +181,7 @@ fn a_narrow_terminal_cuts_the_title_and_never_the_timing() {
 fn a_wide_terminal_is_laid_out_at_100() {
     let report = report("// TODO: a\n");
 
-    let text = shown(&report, view(150), false);
+    let text = shown(&report, layout(150), false);
 
     let first = text.lines().next().expect("a line");
     assert_eq!(first.chars().count(), 100, "{first:?}");
@@ -176,11 +197,11 @@ fn problem(level: Level, message: &str) -> Problem {
     }
 }
 
-fn checked(look: Look, width: usize) -> View {
-    View {
+fn checked(look: Look, width: usize) -> Layout {
+    Layout {
         look,
         body: false,
-        ..view(width)
+        ..layout(width)
     }
 }
 

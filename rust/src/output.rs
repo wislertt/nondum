@@ -52,7 +52,7 @@ fn level_code(level: Level) -> &'static str {
     }
 }
 
-#[derive(Clone, Copy, ValueEnum)]
+#[derive(Clone, Copy, PartialEq, ValueEnum)]
 pub enum GroupBy {
     Status,
     Marker,
@@ -61,12 +61,20 @@ pub enum GroupBy {
 }
 
 impl GroupBy {
-    fn key<'a>(self, row: &Row<'a>) -> Key<'a> {
+    fn key<'a>(self, row: &Row<'a>, words: &[String]) -> Key<'a> {
         let one = row.one;
         match self {
             Self::Status => Key::State(row.group),
-            Self::Marker => Key::Name(&one.marker.word),
-            Self::Owner => one.marker.owner.as_deref().map_or(Key::NoOwner, Key::Name),
+            Self::Marker => {
+                let word = one.marker.word.as_str();
+                let place = words.iter().position(|one| one == word);
+                Key::Word(place.unwrap_or(words.len()), word)
+            }
+            Self::Owner => one
+                .marker
+                .owner
+                .as_deref()
+                .map_or(Key::Missing("No owner"), Key::Name),
             Self::File => Key::Name(&one.path),
         }
     }
@@ -76,22 +84,22 @@ impl GroupBy {
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
 enum Key<'a> {
     State(Group),
+    /// Its place among the words of the config.
+    Word(usize, &'a str),
     Name(&'a str),
-    NoOwner,
+    Missing(&'static str),
 }
 
 impl Key<'_> {
-    fn heading(&self, rows: &[&Row], colour: Colour) -> String {
-        let (code, name) = match *self {
-            Self::State(group) => (
-                state_code(group, rows.iter().copied()),
-                group.heading().to_string(),
-            ),
-            Self::Name(name) => (BOLD, plain(name)),
-            Self::NoOwner => (BOLD, "No owner".to_string()),
-        };
-        let count = colour.paint(DIM, &rows.len().to_string());
-        format!("{} {count}\n", colour.paint(code, &name))
+    fn name(&self, rows: &[&Row], colour: Colour) -> String {
+        match *self {
+            Self::State(group) => {
+                let code = state_code(group, rows.iter().copied());
+                colour.paint(code, group.heading())
+            }
+            Self::Word(_, name) | Self::Name(name) => colour.paint(BOLD, &plain(name)),
+            Self::Missing(name) => colour.paint(BOLD, name),
+        }
     }
 }
 
@@ -104,15 +112,16 @@ pub enum Look {
     Lint,
 }
 
-pub struct View {
+pub struct Layout {
     pub look: Look,
-    pub group_by: Option<GroupBy>,
+    /// The outer one first.
+    pub group_by: Vec<GroupBy>,
     pub body: bool,
     pub width: usize,
     pub cut: bool,
 }
 
-impl View {
+impl Layout {
     fn width(&self) -> usize {
         self.width.min(WIDEST)
     }
@@ -126,33 +135,42 @@ impl View {
     }
 }
 
-pub fn list_text(report: &Report, found: &[&Found], view: &View, colour: Colour) -> String {
+pub fn list_text(report: &Report, found: &[&Found], layout: &Layout, colour: Colour) -> String {
     let rows: Vec<Row> = found
         .iter()
-        .map(|one| Row::new(one, report.today, view.look))
+        .map(|one| Row::new(one, report.today, layout.look))
         .collect();
     let markers = |rows: &[&Row]| {
-        let markers: Vec<String> = rows.iter().map(|row| row.lines(view, colour)).collect();
+        let markers: Vec<String> = rows.iter().map(|row| row.lines(layout, colour)).collect();
         markers.join("\n")
     };
-    let mut text = match view.group_by {
-        None => markers(&rows.iter().collect::<Vec<_>>()),
-        Some(by) => {
-            let mut groups: BTreeMap<Key, Vec<&Row>> = BTreeMap::new();
-            for row in &rows {
-                groups.entry(by.key(row)).or_default().push(row);
-            }
-            let blocks: Vec<String> = groups
-                .into_iter()
-                .map(|(key, rows)| format!("{}\n{}", key.heading(&rows, colour), markers(&rows)))
-                .collect();
-            blocks.join("\n")
+    let mut text = if layout.group_by.is_empty() {
+        markers(&rows.iter().collect::<Vec<_>>())
+    } else {
+        let words = report.configs.first().map_or(&[][..], |one| &one.words);
+        let mut groups: BTreeMap<Vec<Key>, Vec<&Row>> = BTreeMap::new();
+        for row in &rows {
+            let keys = layout.group_by.iter().map(|by| by.key(row, words));
+            groups.entry(keys.collect()).or_default().push(row);
         }
+        let blocks: Vec<String> = groups
+            .into_iter()
+            .map(|(keys, rows)| {
+                let names: Vec<String> = keys.iter().map(|key| key.name(&rows, colour)).collect();
+                format!(
+                    "{} {}\n\n{}",
+                    names.join(&colour.paint(DIM, " · ")),
+                    colour.paint(DIM, &rows.len().to_string()),
+                    markers(&rows)
+                )
+            })
+            .collect();
+        blocks.join("\n\n")
     };
     if !rows.is_empty() {
         text.push('\n');
     }
-    if view.look == Look::Lint {
+    if layout.look == Look::Lint {
         text.push_str(&format!(
             "{} {}\n",
             verdict(&rows, colour),
@@ -160,7 +178,7 @@ pub fn list_text(report: &Report, found: &[&Found], view: &View, colour: Colour)
         ));
         return text;
     }
-    if view.look == Look::Check {
+    if layout.look == Look::Check {
         text.push_str(&format!(
             "{}. {}\n",
             check_counts(&rows, colour),
@@ -304,15 +322,15 @@ impl<'a> Row<'a> {
         }
     }
 
-    fn lines(&self, view: &View, colour: Colour) -> String {
+    fn lines(&self, layout: &Layout, colour: Colour) -> String {
         let marker = &self.one.marker;
         let later = self.group == Group::Deferred;
         let state = state_code(self.group, [self]);
-        let width = view.width();
+        let width = layout.width();
 
         let mark = if later { "○" } else { "●" };
         // The level has a column of its own, as wide as `error` and two spaces.
-        let (level, level_width) = match (view.look, self.level) {
+        let (level, level_width) = match (layout.look, self.level) {
             (Look::List, _) => (String::new(), 0),
             (_, Some(level)) => {
                 let space = " ".repeat(7 - level.name().len());
@@ -321,29 +339,34 @@ impl<'a> Row<'a> {
             (_, None) => (" ".repeat(7), 7),
         };
         let indent = " ".repeat(2 + level_width);
-        let word = plain(&marker.word);
+        // The heading has the word already.
+        let (word, word_width) = if layout.group_by.contains(&GroupBy::Marker) {
+            (String::new(), 0)
+        } else {
+            let word = plain(&marker.word);
+            (colour.paint(DIM, &word) + "  ", word.chars().count() + 2)
+        };
         let title = match marker.title.as_str() {
             "" => "(no title)".to_string(),
             title => plain(title),
         };
-        let before = 2 + level_width + word.chars().count() + 2;
+        let before = 2 + level_width + word_width;
         let after = self.timing.chars().count();
-        let title = view.fit(title, width.saturating_sub(before + 2 + after));
+        let title = layout.fit(title, width.saturating_sub(before + 2 + after));
         let space = width
             .saturating_sub(before + title.chars().count() + after)
             .max(2);
         let mut text = format!(
-            "{} {level}{}  {}{}{}\n",
+            "{} {level}{word}{}{}{}\n",
             colour.paint(state, mark),
-            colour.paint(DIM, &word),
             colour.paint(if later { DIM } else { BOLD }, &title),
             " ".repeat(space),
             colour.paint(state, &self.timing),
         );
 
-        if view.body {
+        if layout.body {
             for line in marker.body.lines() {
-                let line = view.fit(plain(line), width.saturating_sub(indent.len()));
+                let line = layout.fit(plain(line), width.saturating_sub(indent.len()));
                 let line = if later {
                     colour.paint(DIM, &line)
                 } else {

@@ -1,10 +1,11 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use clap::ValueEnum;
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use serde::{Deserialize, Serialize};
+use toml::Spanned;
 
 use crate::parser::{Rule, Rules, is_owner_name};
 use crate::scanner::Language;
@@ -67,6 +68,8 @@ pub enum Field {
 pub struct Config {
     /// The words the parser looks for: the markers and the forbidden words.
     pub rules: Rules,
+    /// The same words in the order of the file, the forbidden ones last.
+    pub words: Vec<String>,
     pub require: BTreeMap<String, Vec<Field>>,
     /// Owner to GitHub login.
     pub github: BTreeMap<String, String>,
@@ -81,11 +84,11 @@ pub struct Config {
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 struct Written {
-    forbidden: BTreeSet<String>,
+    forbidden: Vec<String>,
     exclude: Vec<String>,
     due_days: Option<DueDays>,
     levels: Levels,
-    markers: Option<BTreeMap<String, WrittenMarker>>,
+    markers: Option<BTreeMap<Spanned<String>, WrittenMarker>>,
     owners: BTreeMap<String, Owner>,
     require: Vec<Field>,
     languages: BTreeMap<String, WrittenLanguage>,
@@ -164,22 +167,31 @@ impl Config {
     }
 
     fn build(written: Written, root: &Path) -> Result<Self, String> {
-        let markers = written.markers.unwrap_or_else(|| {
-            DEFAULT_MARKERS
+        let mut markers: Vec<(Spanned<String>, WrittenMarker)> = match written.markers {
+            Some(markers) => markers.into_iter().collect(),
+            None => DEFAULT_MARKERS
                 .into_iter()
-                .filter(|word| !written.forbidden.contains(*word))
-                .map(|word| (word.to_string(), WrittenMarker::default()))
-                .collect()
-        });
-        for word in markers.keys().chain(&written.forbidden) {
-            if !is_marker_word(word) {
-                return Err(format!(
-                    "`{word}` is not a marker word: capitals, digits and `_`, starting with a capital"
-                ));
+                .filter(|word| !written.forbidden.iter().any(|one| one == word))
+                .map(|word| (Spanned::new(0..0, word.to_string()), Default::default()))
+                .collect(),
+        };
+        markers.sort_by_key(|(word, _)| word.span().start);
+        let mut words: Vec<String> = markers
+            .iter()
+            .map(|(word, _)| word.get_ref().clone())
+            .collect();
+        for word in &written.forbidden {
+            if markers.iter().any(|(marker, _)| marker.get_ref() == word) {
+                return Err(format!("`{word}` is both a marker and forbidden"));
+            }
+            if !words.contains(word) {
+                words.push(word.clone());
             }
         }
-        if let Some(word) = written.forbidden.iter().find(|w| markers.contains_key(*w)) {
-            return Err(format!("`{word}` is both a marker and forbidden"));
+        if let Some(word) = words.iter().find(|word| !is_marker_word(word)) {
+            return Err(format!(
+                "`{word}` is not a marker word: capitals, digits and `_`, starting with a capital"
+            ));
         }
         let top = written.due_days.unwrap_or(DueDays::Days(DEFAULT_DUE_DAYS));
         let rule = |own: Option<DueDays>, forbidden: bool| {
@@ -198,6 +210,7 @@ impl Config {
         let mut require = BTreeMap::new();
         let mut marker_levels = BTreeMap::new();
         for (word, marker) in markers {
+            let word = word.into_inner();
             rules.insert(word.clone(), rule(marker.due_days, false));
             let fields = marker.require.unwrap_or_else(|| written.require.clone());
             require.insert(word.clone(), fields);
@@ -246,6 +259,7 @@ impl Config {
             .map_err(|error| format!("exclude: {error}"))?;
         Ok(Self {
             rules,
+            words,
             require,
             github,
             languages,

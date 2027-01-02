@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::builder::styling::{AnsiColor, Styles};
-use clap::{Args, CommandFactory, Parser, Subcommand, ValueEnum};
+use clap::{ArgAction, Args, CommandFactory, Parser, Subcommand, ValueEnum};
 use jiff::ZonedDateTime;
 use jiff::civil::Date;
 use terminal_size::{Width, terminal_size_of};
@@ -16,7 +16,7 @@ mod report;
 mod scanner;
 
 use config::{DEFAULT_OVERDUE, DEFAULT_READY, DEFAULT_SYNTAX, DEFAULT_UNSCHEDULED, Level, Levels};
-use output::{Colour, GroupBy, Look, View};
+use output::{Colour, GroupBy, Layout, Look};
 use report::{Found, Group, Problem, Report};
 
 const DEFAULT_WIDTH: usize = 80;
@@ -72,9 +72,9 @@ enum Command {
         /// Show the body of each marker; only in the text format.
         #[arg(long)]
         body: bool,
-        /// Put the markers under headings; only in the text format.
-        #[arg(long, value_enum)]
-        group_by: Option<GroupBy>,
+        /// Put the markers under headings, as in `owner,marker`; only in the text format.
+        #[arg(long, value_enum, value_delimiter = ',', action = ArgAction::Set)]
+        group_by: Vec<GroupBy>,
     },
 }
 
@@ -184,7 +184,7 @@ fn run(command: Command) -> Result<(String, ExitCode), String> {
                         .into_iter()
                         .filter(|one| !one.syntax.is_empty())
                         .collect();
-                    text(&report, &wrong, Look::Lint, None, false)
+                    text(&report, &wrong, Look::Lint, Vec::new(), false)
                 }
                 Format::Json => output::json(report.today, &found, &problems),
             };
@@ -203,7 +203,7 @@ fn run(command: Command) -> Result<(String, ExitCode), String> {
             body,
             group_by,
         } => {
-            let text_only = [("--body", body), ("--group-by", group_by.is_some())];
+            let text_only = [("--body", body), ("--group-by", !group_by.is_empty())];
             if !matches!(format, ListFormat::Text)
                 && let Some((flag, _)) = text_only.iter().find(|(_, given)| *given)
             {
@@ -212,6 +212,10 @@ fn run(command: Command) -> Result<(String, ExitCode), String> {
                     "{flag} cannot be used with --format {}",
                     name.get_name()
                 ));
+            }
+            let repeated = (1..group_by.len()).find(|at| group_by[..*at].contains(&group_by[*at]));
+            if let Some(by) = repeated.and_then(|at| group_by[at].to_possible_value()) {
+                return Err(format!("--group-by names `{}` twice", by.get_name()));
             }
             let flags = Levels {
                 unscheduled,
@@ -271,21 +275,21 @@ fn text(
     report: &Report,
     found: &[&Found],
     look: Look,
-    group_by: Option<GroupBy>,
+    group_by: Vec<GroupBy>,
     body: bool,
 ) -> String {
     let stdout = std::io::stdout();
     let window = terminal_size_of(&stdout)
         .map(|(Width(columns), _)| usize::from(columns))
         .filter(|columns| *columns > 0);
-    let view = View {
+    let layout = Layout {
         look,
         group_by,
         body,
         width: window.unwrap_or(DEFAULT_WIDTH),
         cut: stdout.is_terminal(),
     };
-    output::list_text(report, found, &view, colour(&stdout))
+    output::list_text(report, found, &layout, colour(&stdout))
 }
 
 fn code(problems: &[&Problem]) -> ExitCode {
