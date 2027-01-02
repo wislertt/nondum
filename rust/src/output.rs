@@ -3,7 +3,7 @@ use std::ffi::OsStr;
 
 use clap::ValueEnum;
 use jiff::civil::Date;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::config::Level;
 use crate::parser::{Marker, State};
@@ -15,11 +15,10 @@ const TITLE_LIMIT: usize = 200;
 const WIDEST: usize = 100;
 const BOLD: &str = "1";
 const DIM: &str = "2";
-const RED: &str = "1;31";
-const YELLOW: &str = "1;33";
-const BLUE: &str = "1;34";
+const RED: &str = "31";
+const YELLOW: &str = "33";
+const BOLD_RED: &str = "1;31";
 const GREEN: &str = "1;32";
-const MAGENTA: &str = "35";
 const CYAN: &str = "36";
 
 #[derive(Clone, Copy)]
@@ -39,8 +38,9 @@ impl Colour {
         }
     }
 
-    pub fn level(self, level: Level) -> String {
-        self.paint(level_code(level), level.name())
+    /// The start of a message on stderr, as clap paints it.
+    pub fn error_label(self) -> String {
+        self.paint(BOLD_RED, "error")
     }
 }
 
@@ -48,26 +48,40 @@ fn level_code(level: Level) -> &'static str {
     match level {
         Level::Error => RED,
         Level::Warn => YELLOW,
-        Level::Info => BLUE,
+        Level::Info => DIM,
     }
 }
 
-#[derive(Clone, Copy, ValueEnum)]
+#[derive(Clone, Copy, PartialEq, Deserialize, ValueEnum)]
+#[serde(rename_all = "kebab-case")]
 pub enum GroupBy {
     Status,
     Marker,
     Owner,
     File,
+    Project,
 }
 
 impl GroupBy {
-    fn key<'a>(self, row: &Row<'a>) -> Key<'a> {
+    fn key<'a>(self, row: &Row<'a>, words: &[String]) -> Key<'a> {
         let one = row.one;
         match self {
             Self::Status => Key::State(row.group),
-            Self::Marker => Key::Name(&one.marker.word),
-            Self::Owner => one.marker.owner.as_deref().map_or(Key::NoOwner, Key::Name),
+            Self::Marker => {
+                let word = one.marker.word.as_str();
+                let place = words.iter().position(|one| one == word);
+                Key::Word(place.unwrap_or(words.len()), word)
+            }
+            Self::Owner => one
+                .marker
+                .owner
+                .as_deref()
+                .map_or(Key::Missing("No owner"), Key::Name),
             Self::File => Key::Name(&one.path),
+            Self::Project => one
+                .project
+                .as_deref()
+                .map_or(Key::Missing("No project"), Key::Name),
         }
     }
 }
@@ -76,22 +90,21 @@ impl GroupBy {
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
 enum Key<'a> {
     State(Group),
+    Word(usize, &'a str),
     Name(&'a str),
-    NoOwner,
+    Missing(&'static str),
 }
 
 impl Key<'_> {
-    fn heading(&self, rows: &[&Row], colour: Colour) -> String {
-        let (code, name) = match *self {
-            Self::State(group) => (
-                state_code(group, rows.iter().copied()),
-                group.heading().to_string(),
-            ),
-            Self::Name(name) => (BOLD, plain(name)),
-            Self::NoOwner => (BOLD, "No owner".to_string()),
-        };
-        let count = colour.paint(DIM, &rows.len().to_string());
-        format!("{} {count}\n", colour.paint(code, &name))
+    fn name(&self, rows: &[&Row], colour: Colour) -> String {
+        match *self {
+            Self::State(group) => {
+                let code = state_code(group, rows.iter().copied());
+                colour.paint(code, group.heading())
+            }
+            Self::Word(_, name) | Self::Name(name) => colour.paint(BOLD, &plain(name)),
+            Self::Missing(name) => colour.paint(BOLD, name),
+        }
     }
 }
 
@@ -104,15 +117,15 @@ pub enum Look {
     Lint,
 }
 
-pub struct View {
+pub struct Layout {
     pub look: Look,
-    pub group_by: Option<GroupBy>,
+    pub group_by: Vec<GroupBy>,
     pub body: bool,
     pub width: usize,
     pub cut: bool,
 }
 
-impl View {
+impl Layout {
     fn width(&self) -> usize {
         self.width.min(WIDEST)
     }
@@ -126,33 +139,42 @@ impl View {
     }
 }
 
-pub fn list_text(report: &Report, found: &[&Found], view: &View, colour: Colour) -> String {
+pub fn list_text(report: &Report, found: &[&Found], layout: &Layout, colour: Colour) -> String {
     let rows: Vec<Row> = found
         .iter()
-        .map(|one| Row::new(one, report.today, view.look))
+        .map(|one| Row::new(one, report.today, layout.look))
         .collect();
     let markers = |rows: &[&Row]| {
-        let markers: Vec<String> = rows.iter().map(|row| row.lines(view, colour)).collect();
+        let markers: Vec<String> = rows.iter().map(|row| row.lines(layout, colour)).collect();
         markers.join("\n")
     };
-    let mut text = match view.group_by {
-        None => markers(&rows.iter().collect::<Vec<_>>()),
-        Some(by) => {
-            let mut groups: BTreeMap<Key, Vec<&Row>> = BTreeMap::new();
-            for row in &rows {
-                groups.entry(by.key(row)).or_default().push(row);
-            }
-            let blocks: Vec<String> = groups
-                .into_iter()
-                .map(|(key, rows)| format!("{}\n{}", key.heading(&rows, colour), markers(&rows)))
-                .collect();
-            blocks.join("\n")
+    let mut text = if layout.group_by.is_empty() {
+        markers(&rows.iter().collect::<Vec<_>>())
+    } else {
+        let words = report.configs.first().map_or(&[][..], |one| &one.words);
+        let mut groups: BTreeMap<Vec<Key>, Vec<&Row>> = BTreeMap::new();
+        for row in &rows {
+            let keys = layout.group_by.iter().map(|by| by.key(row, words));
+            groups.entry(keys.collect()).or_default().push(row);
         }
+        let blocks: Vec<String> = groups
+            .into_iter()
+            .map(|(keys, rows)| {
+                let names: Vec<String> = keys.iter().map(|key| key.name(&rows, colour)).collect();
+                format!(
+                    "{} {}\n\n{}",
+                    names.join(&colour.paint(DIM, " · ")),
+                    colour.paint(DIM, &rows.len().to_string()),
+                    markers(&rows)
+                )
+            })
+            .collect();
+        blocks.join("\n\n")
     };
     if !rows.is_empty() {
         text.push('\n');
     }
-    if view.look == Look::Lint {
+    if layout.look == Look::Lint {
         text.push_str(&format!(
             "{} {}\n",
             verdict(&rows, colour),
@@ -160,33 +182,33 @@ pub fn list_text(report: &Report, found: &[&Found], view: &View, colour: Colour)
         ));
         return text;
     }
+    if layout.look == Look::Check {
+        text.push_str(&format!(
+            "{}. {}\n",
+            check_counts(&rows, colour),
+            colour.paint(DIM, &files(report))
+        ));
+        return text;
+    }
     let total = format!("{} marker{}", rows.len(), plural(rows.len()));
     text.push_str(&colour.paint(BOLD, &total));
-    let counts: Vec<String> = [
-        Group::SyntaxError,
-        Group::Overdue,
-        Group::Ready,
-        Group::Unscheduled,
-        Group::Deferred,
-    ]
-    .into_iter()
-    .filter_map(|group| {
-        let of_group = rows.iter().filter(|row| row.group == group);
-        let count = of_group.clone().count();
-        let mut words = format!("{count} {}", group.heading().to_lowercase());
-        if group == Group::SyntaxError {
-            words.push_str(plural(count));
-        }
-        (count > 0).then(|| colour.paint(state_code(group, of_group), &words))
-    })
-    .collect();
+    let counts: Vec<String> = Group::ALL
+        .into_iter()
+        .filter_map(|group| {
+            let of_group = rows.iter().filter(|row| row.group == group);
+            let count = of_group.clone().count();
+            let mut words = format!("{count} {}", group.heading().to_lowercase());
+            if group == Group::SyntaxError {
+                words.push_str(plural(count));
+            }
+            (count > 0).then(|| colour.paint(state_code(group, of_group), &words))
+        })
+        .collect();
     if !counts.is_empty() {
         text.push_str(&format!(": {}", counts.join(", ")));
     }
     text.push_str(&format!(". {}\n", colour.paint(DIM, &files(report))));
-    if view.look == Look::Check {
-        text.push_str(&format!("{}\n", verdict(&rows, colour)));
-    } else if rows.iter().any(|row| row.group == Group::SyntaxError) {
+    if rows.iter().any(|row| row.group == Group::SyntaxError) {
         text.push_str(&format!(
             "{} {}\n",
             colour.paint(DIM, "What is wrong with the syntax:"),
@@ -196,27 +218,82 @@ pub fn list_text(report: &Report, found: &[&Found], view: &View, colour: Colour)
     text
 }
 
+pub fn hidden_line(view: &str, typed: bool, hidden: usize, colour: Colour) -> String {
+    let view = plain(view);
+    let them = if hidden == 1 { "it" } else { "them" };
+    let replace = if typed {
+        format!(", replace --view {view} with")
+    } else {
+        String::new()
+    };
+    let text = format!(
+        "Hidden by the view {view}: {hidden} marker{}. To show {them}{replace}:",
+        plural(hidden)
+    );
+    format!(
+        "{} {}\n",
+        colour.paint(DIM, &text),
+        colour.paint(CYAN, "--no-view")
+    )
+}
+
 // A marker counts once, at its highest level.
 fn verdict(rows: &[Row], colour: Colour) -> String {
-    let levels: Vec<Level> = rows.iter().filter_map(|row| row.level).collect();
-    if levels.is_empty() {
+    if rows.iter().all(|row| row.level.is_none()) {
         return colour.paint(GREEN, "No problems.");
     }
-    let count = |level: Level, name: &str| {
-        let count = levels.iter().filter(|one| **one == level).count();
-        let ending = match level {
-            Level::Info => "",
-            _ => plural(count),
-        };
+    let counts = [Level::Error, Level::Warn, Level::Info].map(|level| {
+        let count = rows.iter().filter(|row| row.level == Some(level)).count();
         let code = if count > 0 { level_code(level) } else { DIM };
-        colour.paint(code, &format!("{count} {name}{ending}"))
-    };
-    format!(
-        "{}, {}, {}.",
-        count(Level::Error, "error"),
-        count(Level::Warn, "warning"),
-        count(Level::Info, "info"),
-    )
+        colour.paint(code, &level_count(level, count))
+    });
+    format!("{}.", counts.join(", "))
+}
+
+fn level_count(level: Level, count: usize) -> String {
+    match level {
+        Level::Error => format!("{count} error{}", plural(count)),
+        Level::Warn => format!("{count} warning{}", plural(count)),
+        Level::Info => format!("{count} info"),
+    }
+}
+
+fn check_counts(rows: &[Row], colour: Colour) -> String {
+    let mut parts = Vec::new();
+    for level in [Level::Error, Level::Warn, Level::Info] {
+        let states: Vec<(usize, String)> = Group::ALL
+            .into_iter()
+            .map(|group| {
+                let here = |row: &&Row| row.level == Some(level) && row.group == group;
+                let name = match group {
+                    Group::SyntaxError => "syntax".to_string(),
+                    _ => group.heading().to_lowercase(),
+                };
+                (rows.iter().filter(here).count(), name)
+            })
+            .filter(|(count, _)| *count > 0)
+            .collect();
+        let inside = match states.as_slice() {
+            [] => continue,
+            [(_, name)] => name.clone(),
+            several => several
+                .iter()
+                .map(|(count, name)| format!("{count} {name}"))
+                .collect::<Vec<_>>()
+                .join(", "),
+        };
+        let count = states.iter().map(|(count, _)| count).sum();
+        let part = format!("{} ({inside})", level_count(level, count));
+        parts.push(colour.paint(level_code(level), &part));
+    }
+    if parts.is_empty() {
+        parts.push(colour.paint(GREEN, "No problems"));
+    }
+    let deferred = rows.iter().filter(|row| row.level.is_none()).count();
+    if deferred > 0 {
+        parts.push(colour.paint(DIM, &format!("{deferred} deferred")));
+    }
+    parts.join(", ")
 }
 
 struct Row<'a> {
@@ -267,16 +344,15 @@ impl<'a> Row<'a> {
         }
     }
 
-    fn lines(&self, view: &View, colour: Colour) -> String {
+    fn lines(&self, layout: &Layout, colour: Colour) -> String {
         let marker = &self.one.marker;
         let later = self.group == Group::Deferred;
-        let tone = |code| if later { DIM } else { code };
         let state = state_code(self.group, [self]);
-        let width = view.width();
+        let width = layout.width();
 
         let mark = if later { "○" } else { "●" };
         // The level has a column of its own, as wide as `error` and two spaces.
-        let (level, level_width) = match (view.look, self.level) {
+        let (level, level_width) = match (layout.look, self.level) {
             (Look::List, _) => (String::new(), 0),
             (_, Some(level)) => {
                 let space = " ".repeat(7 - level.name().len());
@@ -285,29 +361,34 @@ impl<'a> Row<'a> {
             (_, None) => (" ".repeat(7), 7),
         };
         let indent = " ".repeat(2 + level_width);
-        let word = plain(&marker.word);
+        // The heading has the word already.
+        let (word, word_width) = if layout.group_by.contains(&GroupBy::Marker) {
+            (String::new(), 0)
+        } else {
+            let word = plain(&marker.word);
+            (colour.paint(DIM, &word) + "  ", word.chars().count() + 2)
+        };
         let title = match marker.title.as_str() {
             "" => "(no title)".to_string(),
             title => plain(title),
         };
-        let before = 2 + level_width + word.chars().count() + 2;
+        let before = 2 + level_width + word_width;
         let after = self.timing.chars().count();
-        let title = view.fit(title, width.saturating_sub(before + 2 + after));
+        let title = layout.fit(title, width.saturating_sub(before + 2 + after));
         let space = width
             .saturating_sub(before + title.chars().count() + after)
             .max(2);
         let mut text = format!(
-            "{} {level}{}  {}{}{}\n",
+            "{} {level}{word}{}{}{}\n",
             colour.paint(state, mark),
-            colour.paint(tone(MAGENTA), &word),
-            colour.paint(tone(BOLD), &title),
+            colour.paint(if later { DIM } else { BOLD }, &title),
             " ".repeat(space),
             colour.paint(state, &self.timing),
         );
 
-        if view.body {
+        if layout.body {
             for line in marker.body.lines() {
-                let line = view.fit(plain(line), width.saturating_sub(indent.len()));
+                let line = layout.fit(plain(line), width.saturating_sub(indent.len()));
                 let line = if later {
                     colour.paint(DIM, &line)
                 } else {
@@ -323,7 +404,7 @@ impl<'a> Row<'a> {
 
         text.push_str(&indent);
         if let Some(owner) = &marker.owner {
-            text.push_str(&colour.paint(tone(CYAN), &plain(owner)));
+            text.push_str(&colour.paint(DIM, &plain(owner)));
             text.push_str(&colour.paint(DIM, " · "));
         }
         let place = format!("{}:{}", plain(&self.one.path), marker.line);
@@ -351,7 +432,7 @@ fn state_code<'a>(group: Group, rows: impl IntoIterator<Item = &'a Row<'a>>) -> 
     level.map_or(
         match group {
             Group::Ready => YELLOW,
-            Group::Unscheduled => BLUE,
+            Group::Unscheduled => DIM,
             _ => RED,
         },
         level_code,

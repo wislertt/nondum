@@ -1,0 +1,117 @@
+{
+    "$schema": "https://www.mintlify.com/docs.json",
+    "theme": "mint",
+    "name": "nondum",
+    "description": "A TODO tracker. Get things done at the right time. Nothing gets forgotten.",
+    "colors": {
+        "primary": "#CF2A6D",
+        "light": "#EC6A9E",
+        "dark": "#CF2A6D"
+    },
+    "background": {
+        "color": {
+            "light": "#FFFFFF",
+            "dark": "#1F1B1E"
+        }
+    },
+    "styling": {
+        "codeblocks": {
+            "theme": {
+                "light": "github-light",
+                "dark": "github-dark"
+            }
+        }
+    },
+    "markdown": {
+        "instructions": [
+            "nondum is a command-line tool that checks and lists comment markers such as TODO, with owners and dates. It only reads files, and it has no library API.",
+            "A marker is written MARKER(owner, defer, due=date): title, as the first word of a comment. Dates are YYYY-MM-DD.",
+            "The console examples run on the folder that the quickstart page makes."
+        ]
+    },
+    "seo": {
+        "metatags": {
+            "twitter:card": "summary_large_image"
+        },
+        "organization": {
+            "sameAs": [
+                "https://github.com/wislertt/nondum",
+                "https://crates.io/crates/nondum",
+                "https://pypi.org/project/nondum/",
+                "https://www.npmjs.com/package/nondum"
+            ]
+        }
+    },
+    "metadata": {
+        "timestamp": true
+    },
+    "footer": {
+        "socials": {
+            "github": "https://github.com/wislertt/nondum"
+        },
+        "links": [
+            {
+                "header": "Resources",
+                "items": [
+                    {
+                        "label": "crates.io",
+                        "href": "https://crates.io/crates/nondum"
+                    },
+                    {
+                        "label": "PyPI",
+                        "href": "https://pypi.org/project/nondum/"
+                    },
+                    {
+                        "label": "npm",
+                        "href": "https://www.npmjs.com/package/nondum"
+                    }
+                ]
+            }
+        ]
+    },
+    "favicon": "/img/brand/favicon.ico",
+    "logo": {
+        "light": "/img/brand/nondum-wordmark.svg",
+        "dark": "/img/brand/nondum-wordmark-dark.svg"
+    },
+    "navbar": {
+        "links": [
+            {
+                "label": "GitHub",
+                "href": "https://github.com/wislertt/nondum"
+            }
+        ]
+    },
+    "navigation": {
+        "groups": [
+            {
+                "group": "Welcome",
+                "pages": ["index"]
+            },
+            {
+                "group": "Getting Started",
+                "pages": ["getting-started/installation", "getting-started/quickstart"]
+            },
+            {
+                "group": "Usage",
+                "pages": [
+                    "usage/markers",
+                    "usage/list",
+                    "usage/views",
+                    "usage/check",
+                    "usage/github-issue",
+                    "usage/config",
+                    "usage/files"
+                ]
+            },
+            {
+                "group": "CLI Reference",
+                "pages": ["cli/nondum"]
+            },
+            {
+                "group": "Troubleshooting",
+                "pages": ["troubleshooting/index"]
+            }
+        ]
+    }
+}

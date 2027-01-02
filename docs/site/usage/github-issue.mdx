@@ -1,0 +1,86 @@
+---
+title: Remind with a GitHub issue
+description: Keep one GitHub issue with the ready and overdue markers of your repository, with the reusable workflow shared-remind.yml.
+---
+
+A date passes without a commit, so nobody runs the check on that day. The reusable workflow `shared-remind.yml` keeps one issue in your repository with the markers that are ready or overdue. It opens the issue, updates it, and closes it when there is nothing left to remind of.
+
+## Add the workflow
+
+Create `.github/workflows/remind.yml` in your repository. Put a [released version](https://github.com/wislertt/nondum/releases) in place of both `X.Y.Z`:
+
+```yaml
+name: remind
+
+on:
+    push:
+        branches: [main]
+    schedule:
+        - cron: "0 6 * * 1"
+
+permissions:
+    contents: read
+
+jobs:
+    remind:
+        permissions:
+            contents: read
+            issues: write
+        uses: wislertt/nondum/.github/workflows/shared-remind.yml@vX.Y.Z
+        with:
+            version: "X.Y.Z"
+            strict: false
+```
+
+Call it once per repository, and only for your default branch: every call writes to the same issue.
+
+| Input     | What it does                                                                                             |
+| --------- | -------------------------------------------------------------------------------------------------------- |
+| `version` | The nondum release to install from PyPI. Required.                                                       |
+| `strict`  | With `true`, the job fails on an overdue marker, after it has updated the issue. The default is `false`. |
+
+`strict` follows your config: when `nondum.toml` lowers `overdue`, the job stays green. If you set `strict`, also run `nondum list --check` on pull requests.
+
+With either value, the job fails when it could not do its work, such as with a broken `nondum.toml`. The issue then stays as it was.
+
+## Mention the owners
+
+An owner in `[owners]` of `nondum.toml` is mentioned by the GitHub login, and only for an overdue marker:
+
+```toml
+[owners]
+ana = { github = "ana-example" }
+```
+
+## See the text first
+
+`nondum list --check --format github` prints the text of the issue. It sends nothing to GitHub.
+
+```console
+$ nondum list --check --today 2027-03-01 --format github
+### Overdue
+
+- `src/app.rs:1` TODO (`ana`), due 2027-01-15: `drop the old flag` @ana-example
+
+### Ready
+
+- `src/app.rs:4` WAITING, ready since 2027-02-25: `the upstream fix`
+
+### Syntax errors
+
+- `src/setup.py:1` ``TODO: no `:` before the title``
+```
+
+- It holds the overdue and ready markers, and each syntax error whose level is `error`. A mistyped date is listed at any level, since it would otherwise never remind anyone.
+- It prints nothing when there is nothing to remind of.
+- Titles are written as code, so a mention, HTML or a link in a comment stays plain text.
+- A long list is cut to fit in one issue.
+
+## Good to know
+
+- The workflow only touches an open issue that `github-actions[bot]` wrote and whose text starts with `<!-- nondum shared-remind -->`. Keep that line. An edit below it is lost on the next run.
+- If it finds two such issues, it keeps the oldest and closes the others as not planned.
+- If you close the issue while a marker is still ready or overdue, the next run opens a new one.
+- "Today" is the date in UTC.
+- In a public repository, GitHub disables scheduled workflows after 60 days without activity in the repository.
+- It does not run on GitHub Enterprise Server.

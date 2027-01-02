@@ -8,17 +8,27 @@ use super::*;
 use crate::scanner::{language_for, scan};
 
 fn rules() -> Rules {
-    let dated = DueRule {
+    let dated = Rule {
         days: 14,
         from_defer: true,
+        forbidden: false,
     };
-    let undated = DueRule {
-        days: 14,
+    let undated = Rule {
         from_defer: false,
+        ..dated
     };
-    [("TODO", dated), ("WAITING", dated), ("SOMEDAY", undated)]
-        .map(|(word, rule)| (word.to_string(), rule))
-        .into()
+    let forbidden = Rule {
+        forbidden: true,
+        ..dated
+    };
+    [
+        ("TODO", dated),
+        ("WAITING", dated),
+        ("SOMEDAY", undated),
+        ("XXX", forbidden),
+    ]
+    .map(|(word, rule)| (word.to_string(), rule))
+    .into()
 }
 
 fn comment(line: usize, indent: usize, text: &str) -> Comment {
@@ -107,8 +117,13 @@ fn valid_syntax(
 }
 
 #[rstest]
-#[case("todo: x")]
-#[case("Todo: x")]
+#[case("todo x")]
+#[case("Todo")]
+#[case("todo : x")]
+#[case("todo - x")]
+#[case("todos: x")]
+#[case("tood: x")]
+#[case("xxx a forbidden word in lower case")]
 #[case("see the TODO list")]
 #[case("TODOS: x")]
 #[case("TODO_LIST: x")]
@@ -151,6 +166,21 @@ fn ordinary_text(#[case] text: &str) {
 #[case("TODO(2027-03-01, due=2027-02-28): x", vec![DueBeforeDefer])]
 fn syntax_errors(#[case] text: &str, #[case] errors: Vec<SyntaxError>) {
     assert_eq!(one(text).errors, errors);
+}
+
+#[rstest]
+#[case("todo: x", vec![])]
+#[case("Todo: x", vec![])]
+#[case("toDO:x", vec![])]
+#[case("todo(ana): x", vec![])]
+#[case("todo(ana) x", vec![MissingColon])]
+fn a_marker_word_in_the_wrong_case(#[case] text: &str, #[case] more: Vec<SyntaxError>) {
+    let marker = one(text);
+    let written = text.split([':', '(']).next().unwrap().to_string();
+
+    assert_eq!(marker.word, "TODO");
+    assert_eq!(marker.title, "x");
+    assert_eq!(marker.errors, [vec![WrongCase(written)], more].concat());
 }
 
 // A marker with an error keeps every date it can, so the reminder is not lost.
@@ -206,6 +236,7 @@ fn a_block_comment_holds_its_marker_and_body() {
 #[case::no_text(line(2, ""))]
 #[case::other_indent(comment(2, 8, "later"))]
 #[case::another_marker(line(2, "WAITING: other"))]
+#[case::another_marker_in_the_wrong_case(line(2, "waiting: other"))]
 #[case::after_code(Comment { code_before: true, ..line(2, "later") })]
 fn body_ends(#[case] next: Comment) {
     let marker = first(&[line(1, "TODO: t"), next]);
@@ -284,9 +315,10 @@ fn state_on_a_day(#[case] text: &str, #[case] today: &str, #[case] state: State)
 
 #[test]
 fn due_days_come_from_the_rules() {
-    let quick = DueRule {
+    let quick = Rule {
         days: 2,
         from_defer: true,
+        forbidden: false,
     };
     let rules = Rules::from([("NOTE".to_string(), quick)]);
     let marker = parse(&[line(1, "NOTE(2027-03-01): t")], &rules).remove(0);

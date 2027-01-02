@@ -1,0 +1,65 @@
+:root {
+    --sd-ink: #1f1b1e;
+    --sd-paper: #f4f0f2;
+}
+
+body {
+    color: var(--sd-ink);
+}
+
+html.dark body,
+html[data-theme="dark"] body {
+    color: var(--sd-paper);
+}
+
+p,
+li,
+td,
+th {
+    color: inherit;
+}
+
+html:not(.dark) #content-area :is(h1, h2, h3, h4, h5, h6),
+html:not(.dark) #content-area a.link {
+    color: var(--sd-ink);
+}
+
+html.dark #content-area th {
+    color: var(--sd-paper);
+}
+
+/* 80 columns of terminal output fit without scrolling */
+#content-area pre code {
+    font-size: 13px;
+}
+
+html.dark .sd-hero-light {
+    display: none;
+}
+
+html:not(.dark) .sd-hero-dark {
+    display: none;
+}
+
+.sd-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin: 0 0 16px;
+}
+
+/* Mintlify's prose styles stretch these links to 84px */
+.sd-badges a {
+    display: inline-flex;
+    line-height: 0;
+    height: auto !important;
+    border-bottom: none !important;
+}
+
+.sd-badges img {
+    height: 20px;
+    width: auto;
+    max-width: none;
+    margin: 0 !important;
+}

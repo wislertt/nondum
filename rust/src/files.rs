@@ -7,8 +7,13 @@ use ignore::WalkBuilder;
 
 use crate::config::{self, Config};
 
-pub fn collect(paths: &[PathBuf]) -> Result<BTreeMap<PathBuf, Arc<Config>>, String> {
-    let mut configs: BTreeMap<Option<PathBuf>, Arc<Config>> = BTreeMap::new();
+pub struct Collected {
+    pub files: BTreeMap<PathBuf, Arc<Config>>,
+    pub configs: Vec<Arc<Config>>,
+}
+
+pub fn collect(paths: &[PathBuf]) -> Result<Collected, String> {
+    let mut configs: Vec<(Option<PathBuf>, Arc<Config>)> = Vec::new();
     let mut files = BTreeMap::new();
     for named in paths {
         let fail = |error: std::io::Error| format!("{}: {error}", named.display());
@@ -20,11 +25,11 @@ pub fn collect(paths: &[PathBuf]) -> Result<BTreeMap<PathBuf, Arc<Config>>, Stri
             path.parent().unwrap_or(&path)
         };
         let found = config::find(folder);
-        let config = match configs.get(&found) {
-            Some(config) => Arc::clone(config),
+        let config = match configs.iter().find(|(file, _)| *file == found) {
+            Some((_, config)) => Arc::clone(config),
             None => {
                 let config = Arc::new(Config::load(found.as_deref())?);
-                configs.insert(found, Arc::clone(&config));
+                configs.push((found, Arc::clone(&config)));
                 config
             }
         };
@@ -36,7 +41,10 @@ pub fn collect(paths: &[PathBuf]) -> Result<BTreeMap<PathBuf, Arc<Config>>, Stri
             files.insert(path, config);
         }
     }
-    Ok(files)
+    Ok(Collected {
+        files,
+        configs: configs.into_iter().map(|(_, config)| config).collect(),
+    })
 }
 
 // A named link keeps its own name, so only the folders above it are resolved.

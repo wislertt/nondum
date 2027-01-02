@@ -53,7 +53,7 @@ fn days_read_well_at_zero_and_one_and_without_a_due_date() {
     let repo = Repo::new("list-days");
     repo.file(
         "nondum.toml",
-        "[markers.TODO]\n[markers.SOMEDAY]\ndue = false\n",
+        "[markers.TODO]\n[markers.SOMEDAY]\ndue_days = false\n",
     )
     .file(
         "a.rs",
@@ -208,6 +208,75 @@ fn filters_narrow_the_list() {
     assert_eq!(count(&["--marker", "HACK"]), 1);
     assert_eq!(count(&["--marker", "HACK", "--marker", "TODO"]), 6);
     assert_eq!(count(&["--owner", "ana", "--due"]), 1);
+    assert_eq!(count(&["--no-owner"]), 3);
+    assert_eq!(count(&["--no-owner", "--owner", "bo"]), 4);
+    assert_eq!(count(&["--no-owner", "--status", "deferred"]), 1);
+}
+
+#[test]
+fn a_status_picks_what_is_shown_under_it_and_the_date_a_syntax_error_hides() {
+    let repo = Repo::new("list-status");
+    repo.file(
+        "a.rs",
+        "// TODO: unscheduled\n\
+         // TODO(2027-05-01): deferred\n\
+         // TODO(2027-02-20): ready\n\
+         // TODO(2027-01-01): overdue\n\
+         // TODO(2027-02-20) ready and wrong\n\
+         // TODO(2027-01-01) overdue and wrong\n\
+         // TODO unscheduled and wrong\n\
+         // TODO(ana, 2099-01-01, owner=bo): deferred and wrong\n",
+    );
+    let run = |args: &[&str]| {
+        let run = repo.run(&[&["list", "--today", TODAY], args].concat());
+        assert_eq!(run.code, 0, "{}", run.stderr);
+        run.stdout
+    };
+    let titles = |args: &[&str]| -> Vec<String> {
+        run(args)
+            .lines()
+            .filter_map(|line| line.split_once(" TODO  "))
+            .map(|(_, rest)| rest.split("  ").next().unwrap().to_string())
+            .collect()
+    };
+
+    assert_eq!(
+        titles(&["--status", "syntax-error"]),
+        [
+            "unscheduled and wrong",
+            "overdue and wrong",
+            "ready and wrong",
+            "deferred and wrong"
+        ]
+    );
+    assert_eq!(
+        titles(&["--status", "overdue"]),
+        ["overdue and wrong", "overdue"]
+    );
+    assert_eq!(titles(&["--status", "ready"]), ["ready and wrong", "ready"]);
+    assert_eq!(titles(&["--status", "unscheduled"]), ["unscheduled"]);
+    assert_eq!(titles(&["--status", "deferred"]), ["deferred"]);
+    assert_eq!(
+        titles(&["--status", "deferred", "--status", "unscheduled"]),
+        ["unscheduled", "deferred"]
+    );
+    assert_eq!(
+        run(&["--due"]),
+        run(&["--status", "overdue", "--status", "ready"])
+    );
+    assert_eq!(titles(&["--due", "--status", "deferred"]).len(), 5);
+}
+
+#[test]
+fn filters_take_no_comma_list() {
+    let repo = Repo::new("list-comma");
+    repo.file("a.rs", "// TODO(ana): a\n// HACK(bo): b\n");
+
+    assert_eq!(repo.run(&["list", "--status", "ready,overdue"]).code, 2);
+    for args in [["--owner", "ana,bo"], ["--marker", "TODO,HACK"]] {
+        let run = repo.run(&[&["list"], &args[..]].concat());
+        assert_eq!(run.stdout, "0 markers. Files checked: 1.\n", "{args:?}");
+    }
 }
 
 #[test]
@@ -316,7 +385,7 @@ fn groups(groups: &[(&str, &[String])]) -> String {
         .iter()
         .map(|(heading, markers)| format!("{heading}\n\n{}", markers.join("\n")))
         .collect();
-    format!("{}\n{TOTAL}", blocks.join("\n"))
+    format!("{}\n{TOTAL}", blocks.join("\n\n"))
 }
 
 #[test]
@@ -333,14 +402,199 @@ fn groups_by_status_stand_in_the_order_of_the_states() {
 }
 
 #[test]
-fn groups_by_marker_stand_by_name() {
+fn groups_by_marker_leave_the_word_out_and_start_with_todo() {
+    let without_word = |marker: String, word: &str| {
+        let space = " ".repeat(word.len() + 2);
+        marker
+            .replacen(&format!("{word}  "), "", 1)
+            .replacen("   ", &format!("   {space}"), 1)
+    };
     assert_eq!(
         grouped("marker"),
         groups(&[
-            ("HACK 1", &[overdue()]),
-            ("TODO 3", &[wrong(), ready(), deferred()]),
+            (
+                "TODO 3",
+                &[wrong(), ready(), deferred()].map(|marker| without_word(marker, "TODO"))
+            ),
+            ("HACK 1", &[without_word(overdue(), "HACK")]),
         ])
     );
+}
+
+fn headings(repo: &Repo, args: &[&str]) -> Vec<String> {
+    let run = repo.run(&[&["list", "--today", TODAY], args].concat());
+    assert_eq!(run.code, 0, "{}", run.stderr);
+    let lines: Vec<&str> = run.stdout.lines().collect();
+    lines
+        .windows(2)
+        .filter(|pair| pair[1].is_empty() && !pair[0].is_empty() && !pair[0].starts_with(' '))
+        .map(|pair| pair[0].to_string())
+        .collect()
+}
+
+#[test]
+fn groups_by_marker_follow_the_config_then_its_forbidden_words() {
+    let repo = Repo::new("list-by-marker-config");
+    let code = "// ALPHA: x\n// MIKE: x\n// ZULU: x\n// BAD: x\n// WORSE: x\n";
+    repo.file("a.rs", code).file(
+        "nondum.toml",
+        "forbidden = [\"WORSE\", \"BAD\", \"WORSE\"]\n\
+         [markers.ZULU.levels]\nready = \"info\"\n[markers.ALPHA]\n[markers.MIKE]\n",
+    );
+    let order = ["ZULU 1", "ALPHA 1", "MIKE 1", "WORSE 1", "BAD 1"];
+    assert_eq!(headings(&repo, &["--group-by", "marker"]), order);
+
+    repo.file(
+        "nondum.toml",
+        "forbidden = [\"WORSE\", \"BAD\"]\nmarkers = { ZULU = {}, ALPHA = {}, MIKE = {} }\n",
+    );
+    assert_eq!(headings(&repo, &["--group-by", "marker"]), order);
+}
+
+#[test]
+fn groups_by_marker_follow_the_first_config_of_several() {
+    let repo = Repo::new("list-by-marker-repos");
+    repo.file("one/.git/HEAD", "")
+        .file("one/nondum.toml", "[markers.ZULU]\n[markers.MIKE]\n")
+        .file("one/a.rs", "// MIKE: x\n// ZULU: x\n")
+        .file("two/.git/HEAD", "")
+        .file(
+            "two/nondum.toml",
+            "[markers.GOLF]\n[markers.ALPHA]\n[markers.MIKE]\n",
+        )
+        .file("two/b.rs", "// ALPHA: x\n// GOLF: x\n// MIKE: x\n");
+
+    assert_eq!(
+        headings(&repo, &["one", "two", "--group-by", "marker"]),
+        ["ZULU 1", "MIKE 2", "ALPHA 1", "GOLF 1"]
+    );
+    assert_eq!(
+        headings(&repo, &["two", "one", "--group-by", "marker"]),
+        ["GOLF 1", "ALPHA 1", "MIKE 2", "ZULU 1"]
+    );
+}
+
+#[test]
+fn several_groupings_share_one_heading_the_first_one_outside() {
+    let repo = Repo::new("list-by-several");
+    repo.file(
+        "a.rs",
+        "// HACK(ana): a\n// TODO(bo): b\n// TODO: c\n// TODO(ana): d\n// TODO(ana): e\n",
+    );
+
+    assert_eq!(
+        headings(&repo, &["--group-by", "owner,marker"]),
+        [
+            "ana · TODO 2",
+            "ana · HACK 1",
+            "bo · TODO 1",
+            "No owner · TODO 1"
+        ]
+    );
+    assert_eq!(
+        headings(&repo, &["--group-by", "marker,status,owner,file"]),
+        [
+            "TODO · Unscheduled · ana · a.rs 2",
+            "TODO · Unscheduled · bo · a.rs 1",
+            "TODO · Unscheduled · No owner · a.rs 1",
+            "HACK · Unscheduled · ana · a.rs 1",
+        ]
+    );
+    let text = repo.run(&["list", "--group-by", "owner,marker"]).stdout;
+    assert!(
+        text.starts_with(&format!("ana · TODO 2\n\n{}", head("● d", "unscheduled"))),
+        "{text}"
+    );
+}
+
+#[test]
+fn projects_head_their_files_by_path_the_deepest_one_first_in_line() {
+    let repo = Repo::new("list-by-project");
+    repo.file(
+        "nondum.toml",
+        "projects = [\"services/*\", \"services/*/*/\", \"web\"]\n",
+    );
+    for path in [
+        "web/a.ts",
+        "webs/a.ts",
+        "services/a.rs",
+        "services/pay/a.rs",
+        "services/pay/api/a.rs",
+        "services/pay/api/src/deep/b.rs",
+        "services/mail/api/a.rs",
+        "a.rs",
+        "web.ts",
+    ] {
+        repo.file(path, "// TODO: x\n");
+    }
+    let expected = [
+        "services/mail/api 1",
+        "services/pay 1",
+        "services/pay/api 2",
+        "web 1",
+        "No project 4",
+    ];
+
+    assert_eq!(headings(&repo, &["--group-by", "project"]), expected);
+    let run = repo.run_in("services/pay", &["list", "--group-by", "project,marker"]);
+    assert!(
+        run.stdout.starts_with("services/pay · TODO 1\n\n"),
+        "{}{}",
+        run.stdout,
+        run.stderr
+    );
+}
+
+#[test]
+fn without_projects_everything_stands_under_no_project() {
+    let repo = Repo::new("list-no-projects");
+    repo.file("services/a.rs", "// TODO: x\n");
+
+    assert_eq!(
+        headings(&repo, &["--group-by", "project"]),
+        ["No project 1"]
+    );
+}
+
+#[test]
+fn projects_of_several_repos_keep_their_repo_in_the_heading() {
+    let repo = Repo::new("list-projects-repos");
+    for name in ["one", "two"] {
+        repo.file(&format!("{name}/.git/HEAD"), "")
+            .file(&format!("{name}/nondum.toml"), "projects = [\"apps/*\"]\n")
+            .file(&format!("{name}/apps/shop/a.rs"), "// TODO: x\n");
+    }
+
+    assert_eq!(
+        headings(&repo, &["one", "two", "--group-by", "project"]),
+        ["one/apps/shop 1", "two/apps/shop 1"]
+    );
+    let run = repo.run_in(
+        "one/apps/shop",
+        &["list", ".", "../../../two", "--group-by", "project"],
+    );
+    assert!(
+        run.stdout.starts_with(". 1\n\n")
+            && run.stdout.contains("\n\n\n../../../two/apps/shop 1\n\n"),
+        "{}{}",
+        run.stdout,
+        run.stderr
+    );
+}
+
+#[test]
+fn a_grouping_named_twice_cannot_run() {
+    let repo = Repo::new("list-by-twice");
+
+    for args in [
+        &["--group-by", "marker,owner,marker"][..],
+        &["--group-by", "marker", "--group-by", "owner"],
+    ] {
+        let run = repo.run(&[&["list"], args].concat());
+
+        assert_eq!(run.code, 2, "{args:?}: {}", run.stdout);
+        assert!(run.stderr.contains("--group-by"), "{}", run.stderr);
+    }
 }
 
 #[test]

@@ -70,6 +70,35 @@ require = ["defer", "link"]
 }
 
 #[test]
+fn a_forbidden_word_in_the_wrong_case_is_still_forbidden() {
+    let repo = Repo::new("config-forbidden-case");
+    repo.file("nondum.toml", "forbidden = [\"FIXME\"]\n").file(
+        "a.rs",
+        "// fixme: lower\n// Fixme(ana): mixed\n// fixme in prose\n",
+    );
+
+    let run = repo.run(&["lint", "--format", "json"]);
+
+    let json: serde_json::Value = serde_json::from_str(&run.stdout).expect(&run.stderr);
+    let problems: Vec<_> = json["problems"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|one| {
+            (
+                one["line"].as_u64().unwrap(),
+                one["message"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        problems,
+        [(1, "FIXME: forbidden word"), (2, "FIXME: forbidden word")]
+    );
+    assert_eq!(run.code, 1);
+}
+
+#[test]
 fn a_forbidden_default_word_needs_no_markers_table() {
     let repo = Repo::new("config-forbid-default");
     repo.file("nondum.toml", "forbidden = [\"XXX\"]\n")
@@ -95,7 +124,7 @@ fn a_marker_sets_its_own_due_date() {
     let repo = Repo::new("config-due");
     repo.file(
         "nondum.toml",
-        "due_days = 3\n[markers.TODO]\n[markers.SOMEDAY]\ndue = false\n[markers.WAITING]\ndue_days = 90\n",
+        "due_days = 3\n[markers.TODO]\n[markers.SOMEDAY]\ndue_days = false\n[markers.WAITING]\ndue_days = 90\n",
     )
     .file(
         "a.rs",
@@ -118,6 +147,39 @@ fn a_marker_sets_its_own_due_date() {
             serde_json::Value::Null,
             serde_json::json!("2027-04-01")
         ]
+    );
+}
+
+#[test]
+fn without_due_days_a_written_due_date_still_warns_before_it() {
+    let repo = Repo::new("config-due-off");
+    let code = "// TODO(2027-01-01): a\n// TODO(due=2027-03-10): b\n// NOTE(due=2027-03-10): c\n";
+    let states = |config: &str| -> Vec<String> {
+        repo.file("nondum.toml", config).file("a.rs", code);
+        let run = repo.run(&["list", "--today", TODAY]);
+        assert_eq!(run.code, 0, "{config}: {}", run.stderr);
+        let mut lines: Vec<String> = run
+            .stdout
+            .lines()
+            .filter(|line| line.starts_with(['●', '○']))
+            .map(|line| {
+                line.split_whitespace()
+                    .skip(2)
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .collect();
+        lines.sort();
+        lines
+    };
+
+    assert_eq!(
+        states("due_days = false\n[markers.TODO]\n[markers.NOTE]\ndue_days = 5\n"),
+        ["a ready for 59 days", "b 9 days left", "c in 4 days"]
+    );
+    assert_eq!(
+        states("due_days = 3\n[markers.TODO]\ndue_days = false\n[markers.NOTE]\n"),
+        ["a ready for 59 days", "b in 6 days", "c in 6 days"]
     );
 }
 
@@ -240,6 +302,12 @@ fn a_github_login_may_hold_an_underscore() {
 #[case("[levels]\nlate = \"warn\"", "late")]
 #[case("[levels]\noverdue = \"loud\"", "loud")]
 #[case("[markers.TODO]\nsoon = true", "soon")]
+#[case("[markers.TODO]\ndue = false", "`due_days = false`")]
+#[case("due = false", "`due_days = false`")]
+#[case("[markers.TODO]\ndue = true", "delete `due = true`")]
+#[case("due_days = true", "a number of days, or `false`")]
+#[case("[markers.TODO]\ndue_days = -1", "a number of days, or `false`")]
+#[case("[markers.TODO]\ndue_days = \"3\"", "a number of days, or `false`")]
 #[case("[owners]\nana = { github = \"ana\", slack = \"ana\" }", "slack")]
 #[case("[owners]\nana = { github = \"a b\" }", "not a GitHub login")]
 #[case(
@@ -257,6 +325,12 @@ fn a_github_login_may_hold_an_underscore() {
 #[case("require = [\"title\"]", "title")]
 #[case("[markers.TODO]\nrequire = [\"title\"]", "title")]
 #[case("[markers.TODO]\nlevels = { late = \"warn\" }", "late")]
+#[case("projects = [\"/apps\"]", "`/apps` is not a project folder")]
+#[case("projects = [\"apps/../x\"]", "`apps/../x` is not a project folder")]
+#[case("projects = [\"./apps\"]", "`./apps` is not a project folder")]
+#[case("projects = [\"\"]", "`` is not a project folder")]
+#[case("projects = [\"apps/**\"]", "`apps/**` is not a project folder")]
+#[case("projects = [\"apps/web-*\"]", "`*` stands for one whole folder name")]
 #[case("forbidden = ", "nondum.toml")]
 fn a_wrong_config_cannot_run(
     #[context] context: Context,

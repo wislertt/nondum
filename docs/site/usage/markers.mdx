@@ -1,0 +1,64 @@
+---
+title: Write a marker
+description: How to write a nondum marker with an owner, a defer date, a due date, a title and a body, and what counts as a syntax error.
+---
+
+A marker is a marker word in capitals that is the first word of a comment:
+
+```text
+MARKER(owner, defer, due=date): title
+body line
+```
+
+Only the marker word and the title are required. With no owner and no date, leave out the parentheses.
+
+| You write                                    | It means                       |
+| -------------------------------------------- | ------------------------------ |
+| `TODO: drop the flag`                        | no owner and no date           |
+| `TODO(ana): drop the flag`                   | an owner                       |
+| `TODO(2027-01-15): drop the flag`            | look at it again on 2027-01-15 |
+| `TODO(ana, 2027-01-15): drop the flag`       | both                           |
+| `TODO(due=2027-01-31): drop the flag`        | overdue after 2027-01-31       |
+| `TODO(2027-01-15, due=2027-01-31): drop it`  | both dates                     |
+| `TODO(owner=ana, defer=2027-01-15): drop it` | the same fields by name        |
+
+## Dates
+
+- The **defer date** is the day to look at the marker again. From that day on, the marker is ready.
+- The **due date** is the last day before the marker counts as overdue. It is 14 days after the defer date unless you write it.
+- With only `due=`, the marker is ready 14 days before that date.
+
+Dates are `YYYY-MM-DD`. To change either 14, set `due_days` in the [config](/usage/config#due-dates).
+
+## Fields
+
+- Owner and defer date go by position, in that order. After the positions you can write `owner=` and `defer=` instead.
+- The due date is always `due=`.
+- An owner starts with a letter and holds letters, digits, `_` and `-`.
+
+## Body
+
+The body is the comment lines directly below the marker, at the same indent. It ends at code, an empty line, an empty comment line or another marker. A comment after code on its line has no body.
+
+```rust
+// TODO(ana, 2027-01-01): drop the old flag
+// Nobody reads it now.
+```
+
+`nondum list --body` shows it.
+
+## What is not a marker
+
+`todo x` and "see the TODO list" are ordinary text.
+
+These are syntax errors, and [`nondum lint`](/usage/check) reports them:
+
+| You write                       | Message                                       |
+| ------------------------------- | --------------------------------------------- |
+| `TODO fix this`                 | ``no `:` before the title``                   |
+| `todo: fix this`                | ``write `TODO`, not `todo` ``                 |
+| `TODO (ana): fix this`          | ``no space goes before `(` or `:` ``          |
+| `TODO(2027-01-15, ana): fix it` | `the owner goes before the date`              |
+| `TODO(2027-13-01): fix this`    | `` `2027-13-01` is not a date (YYYY-MM-DD) `` |
+
+A marker word in the wrong case counts when `:` or `(` comes right after it.

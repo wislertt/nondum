@@ -1,6 +1,7 @@
 use std::io::{ErrorKind, IsTerminal, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::sync::Arc;
 
 use clap::builder::styling::{AnsiColor, Styles};
 use clap::{Args, CommandFactory, Parser, Subcommand, ValueEnum};
@@ -12,12 +13,17 @@ mod config;
 mod files;
 mod output;
 mod parser;
+mod projects;
 mod report;
 mod scanner;
+mod view;
 
-use config::{DEFAULT_OVERDUE, DEFAULT_READY, DEFAULT_SYNTAX, DEFAULT_UNSCHEDULED, Level, Levels};
-use output::{Colour, GroupBy, Look, View};
+use config::{
+    Config, DEFAULT_OVERDUE, DEFAULT_READY, DEFAULT_SYNTAX, DEFAULT_UNSCHEDULED, Level, Levels,
+};
+use output::{Colour, GroupBy, Layout, Look};
 use report::{Found, Group, Problem, Report};
+use view::View;
 
 const DEFAULT_WIDTH: usize = 80;
 
@@ -28,7 +34,7 @@ const HELP_STYLES: Styles = Styles::styled()
     .literal(AnsiColor::Cyan.on_default().bold())
     .placeholder(AnsiColor::Cyan.on_default());
 
-/// Check and list TODO-style comment markers, with owners and dates.
+/// A TODO tracker. Get things done at the right time. Nothing gets forgotten.
 #[derive(Parser)]
 #[command(version, about, styles = HELP_STYLES)]
 struct Cli {
@@ -49,6 +55,12 @@ enum Command {
     List {
         #[command(flatten)]
         common: Common,
+        /// Use this view of `nondum.toml`; a flag replaces the same key of it.
+        #[arg(long)]
+        view: Option<String>,
+        /// Use no view: every marker, in one flat list.
+        #[arg(long, conflicts_with = "view")]
+        no_view: bool,
         /// Check the dates and the syntax: show each level, and exit 1 on an error.
         #[arg(long)]
         check: bool,
@@ -60,21 +72,11 @@ enum Command {
         ready: Option<Level>,
         #[arg(long, value_enum, requires = "check", help = level_help("a due date that is over, with --check", DEFAULT_OVERDUE))]
         overdue: Option<Level>,
-        /// Only this marker word; may be given more than once.
-        #[arg(long)]
-        marker: Vec<String>,
-        /// Only this owner; may be given more than once.
-        #[arg(long)]
-        owner: Vec<String>,
-        /// Only overdue and ready markers.
+        #[command(flatten)]
+        typed: View,
+        /// Short for --status overdue --status ready.
         #[arg(long)]
         due: bool,
-        /// Show the body of each marker; only in the text format.
-        #[arg(long)]
-        body: bool,
-        /// Put the markers under headings; only in the text format.
-        #[arg(long, value_enum)]
-        group_by: Option<GroupBy>,
     },
 }
 
@@ -139,7 +141,7 @@ fn main() -> ExitCode {
 }
 
 fn fail(error: &str) -> ExitCode {
-    let label = colour(&std::io::stderr()).level(Level::Error);
+    let label = colour(&std::io::stderr()).error_label();
     eprintln!("{label}: {error}");
     ExitCode::from(2)
 }
@@ -184,7 +186,7 @@ fn run(command: Command) -> Result<(String, ExitCode), String> {
                         .into_iter()
                         .filter(|one| !one.syntax.is_empty())
                         .collect();
-                    text(&report, &wrong, Look::Lint, None, false)
+                    text(&report, &wrong, Look::Lint, Vec::new(), false)
                 }
                 Format::Json => output::json(report.today, &found, &problems),
             };
@@ -192,18 +194,23 @@ fn run(command: Command) -> Result<(String, ExitCode), String> {
         }
         Command::List {
             common,
+            view,
+            no_view,
             check,
             format,
             unscheduled,
             ready,
             overdue,
-            marker,
-            owner,
+            mut typed,
             due,
-            body,
-            group_by,
         } => {
-            let text_only = [("--body", body), ("--group-by", group_by.is_some())];
+            if due {
+                typed.status.extend([Group::Overdue, Group::Ready]);
+            }
+            let text_only = [
+                ("--body", typed.body),
+                ("--group-by", !typed.group_by.is_empty()),
+            ];
             if !matches!(format, ListFormat::Text)
                 && let Some((flag, _)) = text_only.iter().find(|(_, given)| *given)
             {
@@ -213,6 +220,9 @@ fn run(command: Command) -> Result<(String, ExitCode), String> {
                     name.get_name()
                 ));
             }
+            if let Some(name) = typed.repeated_grouping() {
+                return Err(format!("--group-by names `{name}` twice"));
+            }
             let flags = Levels {
                 unscheduled,
                 ready,
@@ -220,25 +230,23 @@ fn run(command: Command) -> Result<(String, ExitCode), String> {
                 syntax: None,
             };
             let report = read(&common, flags)?;
-            let mut found: Vec<&Found> = report
+            let is_text = matches!(format, ListFormat::Text);
+            let is_typed = view.is_some();
+            let chosen = match view {
+                Some(name) => Some(typed_view(&report.configs, &name)?),
+                None if no_view || check || !is_text => None,
+                None => default_view(&report.configs)?,
+            };
+            let (view_name, view) = chosen.unwrap_or_default();
+            let view = view.without(&typed);
+            let asked = report
                 .found
                 .iter()
-                .filter(|one| marker.is_empty() || marker.contains(&one.marker.word))
-                .filter(|one| {
-                    owner.is_empty()
-                        || one
-                            .marker
-                            .owner
-                            .as_ref()
-                            .is_some_and(|name| owner.contains(name))
-                })
-                .filter(|one| {
-                    let group = Group::by_date(&one.marker, report.today);
-                    !due || matches!(group, Group::Overdue | Group::Ready)
-                })
-                .collect();
+                .filter(|one| typed.keeps(one, report.today));
+            let (mut found, hidden): (Vec<&Found>, Vec<&Found>) =
+                asked.partition(|one| view.keeps(one, report.today));
             // The JSON and the issue of a check go by path and line.
-            if !check || matches!(format, ListFormat::Text) {
+            if !check || is_text {
                 // Stable, so markers of one day stay in order of path and line.
                 found.sort_by_key(|one| {
                     let group = Group::of(one, report.today);
@@ -252,7 +260,19 @@ fn run(command: Command) -> Result<(String, ExitCode), String> {
             let output = match format {
                 ListFormat::Text => {
                     let look = if check { Look::Check } else { Look::List };
-                    text(&report, &found, look, group_by, body)
+                    let group_by = [typed.group_by, view.group_by].concat();
+                    let body = typed.body || view.body;
+                    let mut text = text(&report, &found, look, group_by, body);
+                    if !hidden.is_empty() {
+                        let colour = colour(&std::io::stdout());
+                        text.push_str(&output::hidden_line(
+                            &view_name,
+                            is_typed,
+                            hidden.len(),
+                            colour,
+                        ));
+                    }
+                    text
                 }
                 ListFormat::Json => output::json(report.today, &found, &problems),
                 ListFormat::Github => output::github(report.today, &found),
@@ -267,25 +287,40 @@ fn run(command: Command) -> Result<(String, ExitCode), String> {
     }
 }
 
+fn typed_view(configs: &[Arc<Config>], name: &str) -> Result<(String, View), String> {
+    match configs {
+        [config] => config.view(name),
+        _ => Err("--view needs one `nondum.toml`, and these paths use different ones".to_string()),
+    }
+}
+
+// A view of one repo must not hide the markers of another.
+fn default_view(configs: &[Arc<Config>]) -> Result<Option<(String, View)>, String> {
+    match configs {
+        [config] => config.default_view(),
+        _ => Ok(None),
+    }
+}
+
 fn text(
     report: &Report,
     found: &[&Found],
     look: Look,
-    group_by: Option<GroupBy>,
+    group_by: Vec<GroupBy>,
     body: bool,
 ) -> String {
     let stdout = std::io::stdout();
     let window = terminal_size_of(&stdout)
         .map(|(Width(columns), _)| usize::from(columns))
         .filter(|columns| *columns > 0);
-    let view = View {
+    let layout = Layout {
         look,
         group_by,
         body,
         width: window.unwrap_or(DEFAULT_WIDTH),
         cut: stdout.is_terminal(),
     };
-    output::list_text(report, found, &view, colour(&stdout))
+    output::list_text(report, found, &layout, colour(&stdout))
 }
 
 fn code(problems: &[&Problem]) -> ExitCode {

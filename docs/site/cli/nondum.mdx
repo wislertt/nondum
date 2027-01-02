@@ -1,0 +1,86 @@
+---
+title: nondum CLI
+description: The commands, options and JSON output of the two nondum commands, nondum lint and nondum list.
+---
+
+nondum has two commands. Both take files and folders, and read the current folder when you name none.
+
+```bash
+nondum lint [OPTIONS] [PATHS]...
+nondum list [OPTIONS] [PATHS]...
+```
+
+`nondum --version` prints the version, and `nondum <command> --help` the options. The [exit codes](/usage/check#exit-codes) are on the page about CI.
+
+## Options of both
+
+| Option              | What it does                                                                                     |
+| ------------------- | ------------------------------------------------------------------------------------------------ |
+| `--today <date>`    | Takes this as today, as `YYYY-MM-DD`.                                                            |
+| `--syntax <level>`  | Level of wrong syntax, a forbidden word or a missing field: `info`, `warn` or `error` (default). |
+| `--format <format>` | `text` (default) or `json`. `list` also has `github`.                                            |
+
+## lint
+
+Checks the syntax, forbidden words and missing fields. See [Check in CI](/usage/check).
+
+## list
+
+Lists every marker. See [List markers](/usage/list).
+
+| Option                  | What it does                                                                                     |
+| ----------------------- | ------------------------------------------------------------------------------------------------ |
+| `--status <status>`     | Only this status: `syntax-error`, `overdue`, `ready`, `unscheduled` or `deferred`. Repeatable.   |
+| `--due`                 | Short for `--status overdue --status ready`.                                                     |
+| `--marker <word>`       | Only this marker word. Repeatable.                                                               |
+| `--owner <owner>`       | Only this owner. Repeatable.                                                                     |
+| `--no-owner`            | Only markers with no owner. With `--owner`, those too.                                           |
+| `--group-by <groups>`   | Headings by `status`, `marker`, `owner`, `file` or `project`, or several with commas. Text only. |
+| `--body`                | Shows the body of each marker. Text only.                                                        |
+| `--view <name>`         | Uses this [view](/usage/views) of `nondum.toml`.                                                 |
+| `--no-view`             | Uses no view. Cannot go with `--view`.                                                           |
+| `--check`               | Shows the level of each marker, and exits with code 1 on an error.                               |
+| `--unscheduled <level>` | Level of a marker without a date, `info` by default. Needs `--check`.                            |
+| `--ready <level>`       | Level of a defer date that has come, `warn` by default. Needs `--check`.                         |
+| `--overdue <level>`     | Level of a due date that is over, `error` by default. Needs `--check`.                           |
+| `--format github`       | Prints the [text of a GitHub issue](/usage/github-issue#see-the-text-first). Needs `--check`.    |
+
+## JSON
+
+`--format json` prints one object:
+
+```console
+$ nondum list --check --today 2027-03-01 --owner ana --format json
+{
+  "version": 1,
+  "today": "2027-03-01",
+  "markers": [
+    {
+      "path": "src/app.rs",
+      "line": 1,
+      "end_line": 2,
+      "marker": "TODO",
+      "owner": "ana",
+      "defer": "2027-01-01",
+      "due": "2027-01-15",
+      "title": "drop the old flag",
+      "body": "Nobody reads it now.",
+      "links": []
+    }
+  ],
+  "problems": [
+    {
+      "path": "src/app.rs",
+      "line": 1,
+      "level": "error",
+      "message": "TODO: overdue, due 2027-01-15: drop the old flag"
+    }
+  ]
+}
+```
+
+- `markers` holds every marker shown. Every key is always there, `null` or `[]` when empty.
+- `due` is the worked-out date, also when the comment has only a defer date.
+- `path` starts from the current folder.
+- `problems` holds one entry for each finding: the syntax, and with `--check` the dates too.
+- `lint` gives every marker in `markers`, not only those with a problem.

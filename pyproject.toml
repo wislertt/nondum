@@ -7,7 +7,7 @@ classifiers = ["Private :: Do Not Upload"]
 
 [dependency-groups]
 dev = [
-  "bakefile[lib]>=0.0.162",
+  "bakefile[lib]>=0.0.165",
   "deptry>=0.24.0",
   "maturin[zig]>=1.11.5",
   "pre-commit>=4.5.1",
@@ -19,7 +19,7 @@ dev = [
 
 [tool.deptry]
 known_first_party = ["scripts"]
-extend_exclude = ["bakefile.py", "python", "scripts/bakefile/mixins"]
+extend_exclude = ["bakefile.py", "python", "scripts/bakefile/mixins", "scripts/branding"]
 
 [tool.deptry.package_module_name_map]
 bakefile = ["bake", "bakelib"]
@@ -44,10 +44,13 @@ select = [
   "UP" # pyupgrade
 ]
 
+[tool.ty.src]
+exclude = ["scripts/branding"]
+
 [tool.uv]
 exclude-newer = "1 day"
-# TODO(2027-01-03): remove, bakefile 0.0.162 is over a day old by then
-exclude-newer-package = { bakefile = "2027-01-01T16:50:00Z" }
+# TODO(2027-01-04): remove, bakefile 0.0.165 is over a day old by then
+exclude-newer-package = { bakefile = "2027-01-02T11:54:07Z" }
 package = false
 
 [[tool.uv.index]]

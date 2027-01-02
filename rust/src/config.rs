@@ -1,13 +1,16 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use clap::ValueEnum;
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use serde::{Deserialize, Serialize};
+use toml::Spanned;
 
-use crate::parser::{DueRule, Rules, is_owner_name};
+use crate::parser::{Rule, Rules, is_owner_name};
+use crate::projects::Projects;
 use crate::scanner::Language;
+use crate::view::{self, View};
 
 const FILE_NAME: &str = "nondum.toml";
 const DEFAULT_MARKERS: [&str; 4] = ["TODO", "FIXME", "HACK", "XXX"];
@@ -67,7 +70,7 @@ pub enum Field {
 pub struct Config {
     /// The words the parser looks for: the markers and the forbidden words.
     pub rules: Rules,
-    pub forbidden: BTreeSet<String>,
+    pub words: Vec<String>,
     pub require: BTreeMap<String, Vec<Field>>,
     /// Owner to GitHub login.
     pub github: BTreeMap<String, String>,
@@ -75,6 +78,9 @@ pub struct Config {
     levels: Levels,
     /// Only what a marker sets itself.
     marker_levels: BTreeMap<String, Levels>,
+    projects: Projects,
+    views: Vec<(String, View)>,
+    default_view: Option<String>,
     root: PathBuf,
     exclude: Gitignore,
 }
@@ -82,23 +88,45 @@ pub struct Config {
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 struct Written {
-    forbidden: BTreeSet<String>,
+    forbidden: Vec<String>,
     exclude: Vec<String>,
-    due_days: Option<u32>,
+    due_days: Option<DueDays>,
     levels: Levels,
-    markers: Option<BTreeMap<String, WrittenMarker>>,
+    markers: Option<BTreeMap<Spanned<String>, WrittenMarker>>,
     owners: BTreeMap<String, Owner>,
     require: Vec<Field>,
     languages: BTreeMap<String, WrittenLanguage>,
+    projects: Vec<String>,
+    default_view: Option<String>,
+    views: BTreeMap<Spanned<String>, View>,
 }
 
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 struct WrittenMarker {
-    due: Option<bool>,
-    due_days: Option<u32>,
+    due_days: Option<DueDays>,
     require: Option<Vec<Field>>,
     levels: Levels,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(try_from = "toml::Value")]
+enum DueDays {
+    Days(u32),
+    Off,
+}
+
+impl TryFrom<toml::Value> for DueDays {
+    type Error = &'static str;
+
+    fn try_from(value: toml::Value) -> Result<Self, Self::Error> {
+        let days = value.as_integer().and_then(|days| days.try_into().ok());
+        match (days, value.as_bool()) {
+            (Some(days), _) => Ok(Self::Days(days)),
+            (None, Some(false)) => Ok(Self::Off),
+            _ => Err("`due_days` is a number of days, or `false` for no automatic due date"),
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -140,49 +168,63 @@ impl Config {
         };
         let fail = |error: String| format!("{}: {error}", file.display());
         let text = fs::read_to_string(file).map_err(|error| fail(error.to_string()))?;
-        let written = toml::from_str(&text).map_err(|error| fail(error.to_string()))?;
+        let written = toml::from_str(&text).map_err(|error| fail(toml_error(&error)))?;
         let root = file.parent().unwrap_or(Path::new(""));
         Self::build(written, root).map_err(fail)
     }
 
     fn build(written: Written, root: &Path) -> Result<Self, String> {
-        let markers = written.markers.unwrap_or_else(|| {
-            DEFAULT_MARKERS
+        let mut markers: Vec<(Spanned<String>, WrittenMarker)> = match written.markers {
+            Some(markers) => markers.into_iter().collect(),
+            None => DEFAULT_MARKERS
                 .into_iter()
-                .filter(|word| !written.forbidden.contains(*word))
-                .map(|word| (word.to_string(), WrittenMarker::default()))
-                .collect()
-        });
-        for word in markers.keys().chain(&written.forbidden) {
-            if !is_marker_word(word) {
-                return Err(format!(
-                    "`{word}` is not a marker word: capitals, digits and `_`, starting with a capital"
-                ));
+                .filter(|word| !written.forbidden.iter().any(|one| one == word))
+                .map(|word| (Spanned::new(0..0, word.to_string()), Default::default()))
+                .collect(),
+        };
+        markers.sort_by_key(|(word, _)| word.span().start);
+        let mut words: Vec<String> = markers
+            .iter()
+            .map(|(word, _)| word.get_ref().clone())
+            .collect();
+        for word in &written.forbidden {
+            if markers.iter().any(|(marker, _)| marker.get_ref() == word) {
+                return Err(format!("`{word}` is both a marker and forbidden"));
+            }
+            if !words.contains(word) {
+                words.push(word.clone());
             }
         }
-        if let Some(word) = written.forbidden.iter().find(|w| markers.contains_key(*w)) {
-            return Err(format!("`{word}` is both a marker and forbidden"));
+        if let Some(word) = words.iter().find(|word| !is_marker_word(word)) {
+            return Err(format!(
+                "`{word}` is not a marker word: capitals, digits and `_`, starting with a capital"
+            ));
         }
-        let due_days = written.due_days.unwrap_or(DEFAULT_DUE_DAYS);
+        let top = written.due_days.unwrap_or(DueDays::Days(DEFAULT_DUE_DAYS));
+        let rule = |own: Option<DueDays>, forbidden: bool| {
+            let from_defer = matches!(own.unwrap_or(top), DueDays::Days(_));
+            let days = match (own, top) {
+                (Some(DueDays::Days(days)), _) | (_, DueDays::Days(days)) => days,
+                _ => DEFAULT_DUE_DAYS,
+            };
+            Rule {
+                days,
+                from_defer,
+                forbidden,
+            }
+        };
         let mut rules = Rules::new();
         let mut require = BTreeMap::new();
         let mut marker_levels = BTreeMap::new();
         for (word, marker) in markers {
-            let rule = DueRule {
-                days: marker.due_days.unwrap_or(due_days),
-                from_defer: marker.due.unwrap_or(true),
-            };
-            rules.insert(word.clone(), rule);
+            let word = word.into_inner();
+            rules.insert(word.clone(), rule(marker.due_days, false));
             let fields = marker.require.unwrap_or_else(|| written.require.clone());
             require.insert(word.clone(), fields);
             marker_levels.insert(word, marker.levels);
         }
-        for word in &written.forbidden {
-            let rule = DueRule {
-                days: due_days,
-                from_defer: true,
-            };
-            rules.insert(word.clone(), rule);
+        for word in written.forbidden {
+            rules.insert(word, rule(None, true));
         }
         let mut github = BTreeMap::new();
         for (owner, entry) in written.owners {
@@ -213,6 +255,17 @@ impl Config {
                 .map_err(|error| format!("[languages.{name}] {error}"))
             })
             .collect::<Result<_, _>>()?;
+        let mut views: Vec<(Spanned<String>, View)> = written.views.into_iter().collect();
+        views.sort_by_key(|(name, _)| name.span().start);
+        let views: Vec<(String, View)> = views
+            .into_iter()
+            .map(|(name, view)| (name.into_inner(), view))
+            .collect();
+        for (name, view) in &views {
+            if let Some(mistake) = view.mistake(&words) {
+                return Err(format!("[views.{name}] {mistake}"));
+            }
+        }
         let mut exclude = GitignoreBuilder::new(root);
         for pattern in &written.exclude {
             exclude
@@ -222,23 +275,51 @@ impl Config {
         let exclude = exclude
             .build()
             .map_err(|error| format!("exclude: {error}"))?;
-        Ok(Self {
+        let config = Self {
             rules,
-            forbidden: written.forbidden,
+            words,
             require,
             github,
             languages,
             levels: written.levels,
             marker_levels,
+            projects: Projects::new(&written.projects)?,
+            views,
+            default_view: written.default_view,
             root: root.to_path_buf(),
             exclude,
+        };
+        config
+            .default_view()
+            .map_err(|error| format!("default_view: {error}"))?;
+        Ok(config)
+    }
+
+    pub fn view(&self, name: &str) -> Result<(String, View), String> {
+        if let Some(found) = self.views.iter().find(|(one, _)| one == name) {
+            return Ok(found.clone());
+        }
+        let known: Vec<String> = self.views.iter().map(|(name, _)| name.clone()).collect();
+        Err(match known.as_slice() {
+            [] => format!("no view `{name}`; no view is set up in {FILE_NAME}"),
+            known => format!("no view `{name}`; the views are {}", view::names(known)),
         })
+    }
+
+    pub fn default_view(&self) -> Result<Option<(String, View)>, String> {
+        let name = self.default_view.as_deref();
+        name.map(|name| self.view(name)).transpose()
     }
 
     /// A flag wins, then the marker's own level, then `[levels]`.
     pub fn levels_of(&self, word: &str, flags: Levels) -> Levels {
         let own = self.marker_levels.get(word).copied().unwrap_or_default();
         flags.or(own).or(self.levels)
+    }
+
+    pub fn project(&self, path: &Path) -> Option<(PathBuf, PathBuf)> {
+        let inside = self.projects.of(path.strip_prefix(&self.root).ok()?)?;
+        Some((self.root.join(&inside), inside))
     }
 
     pub fn excludes(&self, path: &Path, is_folder: bool) -> bool {
@@ -252,6 +333,18 @@ impl Config {
                     .matched_path_or_any_parents(inside, is_folder)
                     .is_ignore()
         })
+    }
+}
+
+fn toml_error(error: &toml::de::Error) -> String {
+    let removed = error.message().starts_with("unknown field `due`")
+        && error.message().contains("`due_days`");
+    if removed {
+        format!(
+            "{error}write `due_days = false` in place of `due = false`, and delete `due = true`"
+        )
+    } else {
+        error.to_string()
     }
 }
 

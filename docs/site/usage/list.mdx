@@ -1,0 +1,112 @@
+---
+title: List markers
+description: List every marker with nondum list, in order of status, then filter by status, marker, owner or due date, and group under headings.
+---
+
+`nondum list` shows every marker of the current folder. Name files or folders to read those instead: `nondum list src docs/plan.md`.
+
+```console
+$ nondum list --today 2027-03-01
+● TODO  remove this                                                 syntax error
+  src/setup.py:1
+
+● TODO  drop the old flag                                           45 days late
+  ana · src/app.rs:1
+
+● WAITING  the upstream fix                                         10 days left
+  src/app.rs:4
+
+● SOMEDAY  a faster parser                                           unscheduled
+  src/app.rs:7
+
+○ TODO  bump the version                                              in 31 days
+  src/setup.py:2
+
+5 markers: 1 syntax error, 1 overdue, 1 ready, 1 unscheduled, 1 deferred. Files checked: 3.
+What is wrong with the syntax: nondum lint
+```
+
+Each marker is two lines. The first has a mark, the marker word, the title and what its date says today. The second has the owner and the place. `--body` puts the [body](/usage/markers#body) between them.
+
+`--today 2027-03-01` sets another day than the computer's.
+
+## Statuses
+
+The markers come in this order:
+
+1. **Syntax error**: the marker has a syntax error, a forbidden word or a missing field. `nondum lint` says which.
+2. **Overdue**: the due date is over.
+3. **Ready**: the defer date has come, and the due date is not over.
+4. **Unscheduled**: the marker has no date.
+5. **Deferred**: the defer date has not come. Its mark is `○`, and a terminal shows it dim.
+
+## Filter
+
+| Flag               | What it keeps                                                               |
+| ------------------ | --------------------------------------------------------------------------- |
+| `--status overdue` | one status: `syntax-error`, `overdue`, `ready`, `unscheduled` or `deferred` |
+| `--due`            | the overdue and ready markers                                               |
+| `--marker TODO`    | one marker word                                                             |
+| `--owner ana`      | one owner                                                                   |
+| `--no-owner`       | the markers without an owner; next to `--owner`, it adds them               |
+
+You can give `--status`, `--marker` and `--owner` more than once. Different flags narrow the list together:
+
+```console
+$ nondum list --today 2027-03-01 --due --marker WAITING --body
+● WAITING  the upstream fix                                         10 days left
+  https://example.com/issues/7
+  src/app.rs:4
+
+1 marker: 1 ready. Files checked: 3.
+```
+
+A marker with a syntax error whose date has come counts under both statuses.
+
+## Group
+
+`--group-by` puts the markers under headings with their counts:
+
+| Group     | Order of the headings                                                                    |
+| --------- | ---------------------------------------------------------------------------------------- |
+| `status`  | as above                                                                                 |
+| `marker`  | as in `nondum.toml`; the rows leave out the word                                         |
+| `owner`   | by name, `No owner` last                                                                 |
+| `file`    | by path                                                                                  |
+| `project` | by path, `No project` last; `projects` in the [config](/usage/config#projects) sets them |
+
+```console
+$ nondum list --today 2027-03-01 --group-by owner
+ana 1
+
+● TODO  drop the old flag                                           45 days late
+  ana · src/app.rs:1
+
+
+No owner 4
+
+● TODO  remove this                                                 syntax error
+  src/setup.py:1
+
+● WAITING  the upstream fix                                         10 days left
+  src/app.rs:4
+
+● SOMEDAY  a faster parser                                           unscheduled
+  src/app.rs:7
+
+○ TODO  bump the version                                              in 31 days
+  src/setup.py:2
+
+5 markers: 1 syntax error, 1 overdue, 1 ready, 1 unscheduled, 1 deferred. Files checked: 3.
+What is wrong with the syntax: nondum lint
+```
+
+Name several to group within a group, the outer one first. `--group-by owner,marker` gives the headings `ana · TODO`, `No owner · TODO` and so on.
+
+To keep a set of filters and groups under a name, write a [view](/usage/views).
+
+## Width and colour
+
+In a terminal the text is as wide as the window, at most 100 characters. A title or a body line that does not fit is cut with `…`. In a pipe the text is laid out for 80 characters and nothing is cut.
+
+A terminal gets colour. A pipe, a file, `--format json` and `--format github` get none. Set the environment variable `NO_COLOR` to turn it off.

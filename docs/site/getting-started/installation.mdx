@@ -1,0 +1,56 @@
+---
+title: Install nondum
+description: Run nondum with uvx or npx without installing, or install it from PyPI, npm, crates.io or a GitHub release.
+---
+
+## Run it without installing
+
+From PyPI, with [uv](https://docs.astral.sh/uv/):
+
+```bash
+uvx nondum --help
+```
+
+From npm, with Node.js 22 or later:
+
+```bash
+npx nondum --help
+```
+
+## Install
+
+Use one of these:
+
+<CodeGroup>
+
+```bash uv
+uv tool install nondum
+```
+
+```bash npm
+npm install --global nondum
+```
+
+```bash cargo
+cargo install nondum
+```
+
+```bash mise
+mise use github:wislertt/nondum
+```
+
+</CodeGroup>
+
+- `npm` needs Node.js 22 or later.
+- `cargo install` builds the program from source.
+- `mise` takes the binary of a [GitHub release](https://github.com/wislertt/nondum/releases).
+
+nondum is a command-line program only. None of the packages has a library to import.
+
+## Verify the install
+
+```bash
+nondum --version
+```
+
+Next, follow the [quickstart](/getting-started/quickstart).

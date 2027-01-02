@@ -1,15 +1,17 @@
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
 
+use clap::ValueEnum;
 use jiff::civil::Date;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::config::{
     Config, DEFAULT_OVERDUE, DEFAULT_READY, DEFAULT_SYNTAX, DEFAULT_UNSCHEDULED, Field, Level,
     Levels,
 };
-use crate::files;
+use crate::files::{self, Collected};
 use crate::parser::{self, Marker, State, SyntaxError};
 use crate::scanner::{Language, language_for, language_for_script, scan};
 
@@ -17,6 +19,7 @@ pub struct Found {
     /// From the current folder, with `/`.
     pub path: String,
     pub marker: Marker,
+    pub project: Option<String>,
     /// The owner's GitHub login, when the config lists it.
     pub github: Option<String>,
     /// The wrong syntax, forbidden words and missing fields.
@@ -26,7 +29,8 @@ pub struct Found {
 }
 
 /// In the order to list them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize, ValueEnum)]
+#[serde(rename_all = "kebab-case")]
 pub enum Group {
     SyntaxError,
     Overdue,
@@ -36,6 +40,14 @@ pub enum Group {
 }
 
 impl Group {
+    pub const ALL: [Self; 5] = [
+        Self::SyntaxError,
+        Self::Overdue,
+        Self::Ready,
+        Self::Unscheduled,
+        Self::Deferred,
+    ];
+
     pub fn of(one: &Found, today: Date) -> Self {
         if one.syntax.is_empty() {
             Self::by_date(&one.marker, today)
@@ -79,6 +91,7 @@ pub struct Report {
     pub today: Date,
     /// In order of path and line.
     pub found: Vec<Found>,
+    pub configs: Vec<Arc<Config>>,
     pub checked: usize,
     pub unknown: usize,
 }
@@ -87,13 +100,15 @@ pub fn read(paths: &[PathBuf], today: Date, flags: Levels) -> Result<Report, Str
     let here = std::env::current_dir()
         .and_then(fs::canonicalize)
         .map_err(|error| format!("current folder: {error}"))?;
+    let Collected { files, configs } = files::collect(paths)?;
     let mut report = Report {
         today,
         found: Vec::new(),
+        configs,
         checked: 0,
         unknown: 0,
     };
-    for (path, config) in files::collect(paths)? {
+    for (path, config) in files {
         let shown = relative(&path, &here);
         let fail = |error: std::io::Error| format!("{shown}: {error}");
         let Some(language) = language(&path, &config).map_err(fail)? else {
@@ -102,10 +117,18 @@ pub fn read(paths: &[PathBuf], today: Date, flags: Levels) -> Result<Report, Str
         };
         let source = fs::read(&path).map_err(fail)?;
         report.checked += 1;
+        let project = config.project(&path).map(|(folder, inside)| {
+            // Two repos may have projects of one name.
+            if report.configs.len() > 1 {
+                relative(&folder, &here)
+            } else {
+                joined(&inside)
+            }
+        });
         for marker in parser::parse(&scan(&language, &source), &config.rules) {
-            report
-                .found
-                .push(judge(&shown, marker, &config, today, flags));
+            let mut found = judge(&shown, marker, &config, today, flags);
+            found.project.clone_from(&project);
+            report.found.push(found);
         }
     }
     report
@@ -138,11 +161,20 @@ fn relative(path: &Path, here: &Path) -> String {
     if shared == 0 {
         return path.to_string_lossy().replace('\\', "/");
     }
-    let up = std::iter::repeat_n("..".into(), here_parts.len() - shared);
-    let down = path_parts[shared..]
-        .iter()
-        .map(|part| part.as_os_str().to_string_lossy());
-    up.chain(down).collect::<Vec<_>>().join("/")
+    if shared == path_parts.len() && shared == here_parts.len() {
+        return ".".to_string();
+    }
+    let up = std::iter::repeat_n(Component::ParentDir, here_parts.len() - shared);
+    let down = path_parts[shared..].iter().copied();
+    joined(&up.chain(down).collect::<PathBuf>())
+}
+
+fn joined(path: &Path) -> String {
+    let parts: Vec<_> = path
+        .components()
+        .map(|part| part.as_os_str().to_string_lossy())
+        .collect();
+    parts.join("/")
 }
 
 fn judge(path: &str, marker: Marker, config: &Config, today: Date, flags: Levels) -> Found {
@@ -155,7 +187,7 @@ fn judge(path: &str, marker: Marker, config: &Config, today: Date, flags: Levels
         bad_date,
     };
     let word = &marker.word;
-    let forbidden = config.forbidden.contains(word);
+    let forbidden = config.rules.get(word).is_some_and(|rule| rule.forbidden);
     let is_bad_date = |error: &SyntaxError| matches!(error, SyntaxError::BadDate(_));
     // A forbidden word has to go, so its syntax and fields are not judged.
     let messages = if forbidden {
@@ -211,6 +243,7 @@ fn judge(path: &str, marker: Marker, config: &Config, today: Date, flags: Levels
     Found {
         path: path.to_string(),
         marker,
+        project: None,
         github,
         syntax,
         date,

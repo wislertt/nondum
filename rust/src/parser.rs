@@ -7,15 +7,17 @@ use jiff::civil::Date;
 use crate::scanner::Comment;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct DueRule {
+pub struct Rule {
     pub days: u32,
     pub from_defer: bool,
+    pub forbidden: bool,
 }
 
-pub type Rules = BTreeMap<String, DueRule>;
+pub type Rules = BTreeMap<String, Rule>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SyntaxError {
+    WrongCase(String),
     MissingColon,
     StraySpace,
     UnclosedParen,
@@ -35,6 +37,9 @@ pub enum SyntaxError {
 impl fmt::Display for SyntaxError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
+            Self::WrongCase(word) => {
+                write!(f, "write `{}`, not `{word}`", word.to_ascii_uppercase())
+            }
             Self::MissingColon => write!(f, "no `:` before the title"),
             Self::StraySpace => write!(f, "no space goes before `(` or `:`"),
             Self::UnclosedParen => write!(f, "`(` is not closed"),
@@ -108,10 +113,14 @@ pub fn parse(comments: &[Comment], rules: &Rules) -> Vec<Marker> {
         .collect();
     let mut markers = Vec::new();
     for (index, line) in lines.iter().enumerate() {
-        let Some((word, rule)) = marker_word(line.text, rules) else {
+        let Some((written, word, rule)) = marker_word(line.text, rules) else {
             continue;
         };
-        let mut marker = marker(word, rule, &line.text[word.len()..], line.number);
+        let mut marker = marker(word, rule, &line.text[written.len()..], line.number);
+        if written != word {
+            let error = SyntaxError::WrongCase(written.to_string());
+            marker.errors.insert(0, error);
+        }
         let body = body(line, &lines[index + 1..], rules);
         marker.end_line += body.len();
         marker.body = body.join("\n");
@@ -195,15 +204,20 @@ fn trim_link(mut link: &str) -> &str {
     }
 }
 
-fn marker_word<'a>(text: &'a str, rules: &Rules) -> Option<(&'a str, DueRule)> {
+fn marker_word<'a>(text: &'a str, rules: &'a Rules) -> Option<(&'a str, &'a str, Rule)> {
     let end = text
         .find(|c: char| !(c.is_alphanumeric() || c == '_'))
         .unwrap_or(text.len());
-    let word = &text[..end];
-    rules.get(word).map(|rule| (word, *rule))
+    let written = &text[..end];
+    let found = rules.get_key_value(written).or_else(|| {
+        // Prose seldom has `:` or `(` right after the word.
+        text[end..].starts_with([':', '(']).then_some(())?;
+        rules.get_key_value(&written.to_ascii_uppercase())
+    });
+    found.map(|(word, rule)| (written, word.as_str(), *rule))
 }
 
-fn marker(word: &str, rule: DueRule, rest: &str, line: usize) -> Marker {
+fn marker(word: &str, rule: Rule, rest: &str, line: usize) -> Marker {
     let mut fields = Fields::default();
     let mut errors = Vec::new();
     let trimmed = rest.trim_start();

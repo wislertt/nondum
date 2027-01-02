@@ -1,0 +1,106 @@
+---
+title: Configuration
+description: Every key of nondum.toml, for marker words, forbidden words, required fields, due dates, levels, projects, views, owners and languages.
+---
+
+`nondum.toml` is optional. Without it, `TODO`, `FIXME`, `HACK` and `XXX` are markers, and nothing is required or forbidden.
+
+nondum looks for the file from each path you name upwards, to the first one found or the root of the git repository. A `nondum.toml` in a folder below the path you name is not used. Name that folder to use it.
+
+An unknown key is an error.
+
+## Full example
+
+```toml
+forbidden = ["FIXME", "HACK", "XXX"]
+exclude = ["vendor/"] # as in .gitignore, from this file's folder
+due_days = 14
+require = ["owner"] # of every marker: owner, defer, due or link
+projects = ["services/*", "web"] # folders for `--group-by project`
+default_view = "daily"
+
+[levels] # a flag wins
+unscheduled = "info"
+ready = "warn"
+overdue = "error"
+syntax = "error"
+
+[markers.TODO] # [markers] replaces the default words
+
+[markers.WAITING]
+due_days = 30
+require = ["owner", "defer", "link"] # in place of the top one
+levels = { unscheduled = "error" } # only what differs
+
+[markers.SOMEDAY]
+due_days = false # no due date unless written
+require = []
+
+[views.daily] # for `list --view daily`
+status = ["overdue", "ready"]
+group_by = ["project", "owner"]
+
+[views.mine]
+owner = ["ana"]
+no_owner = true # and the markers with no owner
+body = true
+
+[owners]
+ana = { github = "ana-example" } # who `--format github` mentions
+
+[languages.nix]
+extensions = ["nix"]
+line = ["#"]
+block = [["/*", "*/"]]
+strings = ["\""]
+```
+
+The keys without a table, such as `forbidden`, go above the first table.
+
+## Marker words
+
+- `[markers.<WORD>]` names a marker word. The first one replaces all four default words.
+- `forbidden` lists words that `nondum lint` reports as errors. A word in the wrong case is still forbidden when `:` or `(` comes right after it.
+- A marker word is in capitals, and may hold digits and `_`.
+- A word that is both a marker and forbidden is an error.
+
+## Required fields
+
+`require` lists the fields that a marker must have: `owner`, `defer`, `due` or `link`. A link is an `http://` or `https://` address in the title or the body. The `require` of one marker replaces the one at the top.
+
+## Due dates
+
+`due_days` is the number of days from the defer date to the due date, 14 by default. A marker can set its own.
+
+`false` sets no due date. Such a marker is never overdue, unless it has a due date you wrote. Then it is ready some days before that date: the number at the top, or 14.
+
+## Levels
+
+`[levels]` sets the level of each finding: `unscheduled`, `ready`, `overdue` and `syntax`. [Check in CI](/usage/check#levels) says what each one finds.
+
+A flag wins over a marker's own `levels`, which win over `[levels]`.
+
+## Projects
+
+`projects` lists folders, from this file's folder, for `--group-by project`. `*` stands for one folder name. In a project inside another, a marker belongs to the inner one.
+
+## Views
+
+`[views.<name>]` and `default_view` are on the [views](/usage/views) page.
+
+## Owners
+
+`[owners]` gives the GitHub login of an owner, for the [text of a GitHub issue](/usage/github-issue#mention-the-owners). An owner does not have to be listed here.
+
+## Languages
+
+`[languages.<name>]` adds a language, or sets other marks for a [built-in one](/usage/files):
+
+| Key          | What it holds                                              |
+| ------------ | ---------------------------------------------------------- |
+| `extensions` | file extensions without the dot; required                  |
+| `line`       | marks that start a comment up to the end of the line       |
+| `block`      | pairs of marks that open and close a comment               |
+| `strings`    | marks around a string, where a comment mark does not count |
+
+A language needs a `line` or a `block`.
