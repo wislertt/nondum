@@ -7,7 +7,7 @@ classifiers = ["Private :: Do Not Upload"]
 
 [dependency-groups]
 dev = [
-  "bakefile[lib]>=0.0.162",
+  "bakefile[lib]==0.0.165b2.post6",
   "deptry>=0.24.0",
   "maturin[zig]>=1.11.5",
   "pre-commit>=4.5.1",
@@ -49,8 +49,8 @@ exclude = ["scripts/branding"]
 
 [tool.uv]
 exclude-newer = "1 day"
-# TODO(2027-01-03): remove, bakefile 0.0.162 is over a day old by then
-exclude-newer-package = { bakefile = "2027-01-01T16:50:00Z" }
+# TODO(2027-01-04): remove, bakefile 0.0.165b2.post6 is over a day old by then
+exclude-newer-package = { bakefile = "2027-01-02T11:11:20Z" }
 package = false
 
 [[tool.uv.index]]

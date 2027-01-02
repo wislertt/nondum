@@ -1,6 +1,7 @@
 from bakelib import (
     BaseFactory,
     BaseLibSpace,
+    CodecovSpace,
     LocalMarkdownTrackerFactory,
     MintlifySpace,
     PreCommitSpace,
@@ -8,6 +9,7 @@ from bakelib import (
     RenovateSpace,
     RustSpace,
     SecurityGitHubActionsSpace,
+    SonarQubeSpace,
     ZervFlowFactory,
     ZervFlowGitHubSettingsSpace,
 )
@@ -32,6 +34,8 @@ class MyBakebook(
     CrateMixin,
     RootPythonLintMixin,
     RootPythonTestMixin,
+    SonarQubeSpace,
+    CodecovSpace,
     RustSpace,
     PythonSpace,
     NpmMixin,
