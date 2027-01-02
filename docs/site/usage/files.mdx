@@ -1,0 +1,48 @@
+---
+title: Which files are read
+description: The languages nondum reads, and how .gitignore, hidden files, exclude and files without an extension count.
+---
+
+nondum reads the comments of these languages:
+
+| Language                  | Files                                                                               |
+| ------------------------- | ----------------------------------------------------------------------------------- |
+| Rust                      | `.rs`                                                                               |
+| Python                    | `.py`, `.pyi`                                                                       |
+| JavaScript and TypeScript | `.js`, `.mjs`, `.cjs`, `.jsx`, `.ts`, `.mts`, `.cts`, `.tsx`                        |
+| Shell                     | `.sh`, `.bash`, `.zsh`, `.bashrc`, `.bash_profile`, `.profile`, `.zshrc`, `.zshenv` |
+| YAML                      | `.yaml`, `.yml`                                                                     |
+| TOML                      | `.toml`                                                                             |
+| SQL                       | `.sql`                                                                              |
+| Terraform and HCL         | `.tf`, `.tfvars`, `.hcl`                                                            |
+| Dockerfile                | `Dockerfile`, `Dockerfile.*`, `Containerfile`, `.dockerfile`                        |
+| Makefile                  | `Makefile`, `makefile`, `GNUmakefile`, `.mk`                                        |
+| HTML                      | `.html`, `.htm`                                                                     |
+| Markdown                  | `.md`, `.markdown`                                                                  |
+
+- A file without an extension whose `#!` line names a shell or Python is read as that language.
+- In Markdown, only `<!-- -->` comments count, and not in a code block or inline code.
+- A file of another type is skipped, and the last line of the output counts it.
+
+To read another type, add a [`[languages]` table](/usage/config#languages).
+
+## Folders
+
+When you name a folder, or nothing:
+
+- What git ignores is skipped.
+- Hidden files such as those in `.github/` are read. `.git/` is not.
+
+A file you name is read even when git ignores it.
+
+## Exclude files
+
+`exclude` in `nondum.toml` takes patterns as in `.gitignore`, from that file's folder:
+
+```toml
+exclude = ["vendor/"]
+```
+
+It also holds for a file you name, so a tool that passes file names, such as pre-commit, does not need its own list.
+
+A marker that nondum does not find may be one of the [known limits](/troubleshooting).

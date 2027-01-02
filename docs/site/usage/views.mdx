@@ -1,0 +1,56 @@
+---
+title: Save a view
+description: Keep filters and a layout of nondum list under a name in nondum.toml, use it with --view, or make it the default view.
+---
+
+A view is a name in `nondum.toml` for a set of filters and a layout of `nondum list`. The [quickstart](/getting-started/quickstart) has this one:
+
+```toml
+[views.daily]
+status = ["overdue", "ready"]
+```
+
+`--view` uses it:
+
+```console
+$ nondum list --today 2027-03-01 --view daily
+● TODO  drop the old flag                                           45 days late
+  ana · src/app.rs:1
+
+● WAITING  the upstream fix                                         10 days left
+  src/app.rs:4
+
+2 markers: 1 overdue, 1 ready. Files checked: 3.
+Hidden by the view daily: 3 markers. To show them, replace --view daily with: --no-view
+```
+
+When the view hides markers, the last line counts them. Markers that a typed flag hides are not in that count.
+
+## What a view holds
+
+Each key means the same as its flag:
+
+| Key        | Flag         | Example                |
+| ---------- | ------------ | ---------------------- |
+| `status`   | `--status`   | `["overdue", "ready"]` |
+| `marker`   | `--marker`   | `["TODO"]`             |
+| `owner`    | `--owner`    | `["ana"]`              |
+| `no_owner` | `--no-owner` | `true`                 |
+| `group_by` | `--group-by` | `["owner", "marker"]`  |
+| `body`     | `--body`     | `true`                 |
+
+A flag you type replaces the same key of the view. `--due` replaces `status`. `--owner` or `--no-owner` replaces both `owner` and `no_owner`.
+
+## Default view
+
+Name a view at the top of `nondum.toml`, above the first table, to use it each time you run `nondum list`:
+
+```toml
+default_view = "daily"
+```
+
+`--no-view` turns it off for one run.
+
+The default view never applies to `--check`, `--format json` or `--format github`. A `--view` you type does. In `json` and `github` only its filters count.
+
+When the paths you name use different `nondum.toml` files, no default view applies, and `--view` is an error.

@@ -1,0 +1,56 @@
+---
+title: Common errors and known limits
+description: Why nondum does not find a marker, counts text that is not a comment, hides markers behind a view, or exits with code 2.
+---
+
+## A marker is not found
+
+Look at the end of the output first. `Skipped, unknown type` counts the files of a type nondum does not know, such as Go or Kotlin. Add a [`[languages]` table](/usage/config#languages) for them.
+
+Then check these:
+
+- The marker word is not in your config. A `[markers]` table replaces the default words, `FIXME` among them.
+- The word is not the first one of the comment. This includes a marker behind a second comment sign, such as `// // TODO` or `# x = 1  # TODO` in commented-out code.
+- The file matches `.gitignore`. In a folder it is skipped even when git tracks it. Name the file to read it.
+- The file matches `exclude` in `nondum.toml`.
+- The file is UTF-16.
+
+nondum also does not find a marker in these places:
+
+| Language            | Where                                                                                                           |
+| ------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Python              | In a docstring, which is a string and not a comment.                                                            |
+| Python 3.12         | After a `#` in a string with the same quotes as the f-string around it, such as `f"{d["#"]}"`, on that line.    |
+| HTML                | In `<script>` and `<style>`.                                                                                    |
+| Shell and Terraform | In a heredoc.                                                                                                   |
+| Shell               | In some comments after a `case` inside `"$(...)"`.                                                              |
+| SQL                 | In a MySQL `#` comment. `\'` in a string and nested block comments are not understood.                          |
+| JavaScript          | After a backtick in JSX text, up to the next backtick. Telling a regular expression from a division is a guess. |
+
+## Text counts as a marker
+
+- In a YAML `|` or `>` block, a `# TODO` in a quoted string over several lines counts as a comment.
+- In Markdown front matter, `<!-- TODO -->` counts as a comment.
+- In shell, a `case` inside `"$(...)"` can make text in quotes count as a comment.
+
+## Markers are hidden by a view
+
+`Hidden by the view` at the end of `nondum list` means that a [view](/usage/views) left markers out. Run `nondum list --no-view` to see them all.
+
+## A nondum.toml is not used
+
+nondum uses the first `nondum.toml` from the path you name upwards, never one in a folder below it. Name that folder to use its file: `nondum list services/pay`.
+
+## nondum exits with code 2
+
+It could not run. The message on stderr says why:
+
+| Message                                              | What to do                                                          |
+| ---------------------------------------------------- | ------------------------------------------------------------------- |
+| `No such file or directory`                          | Correct the path.                                                   |
+| `unknown field`                                      | Correct the key in `nondum.toml`. The message lists the known ones. |
+| `is both a marker and forbidden`                     | Take the word out of `forbidden` or out of `[markers]`.             |
+| `` no view `x` ``                                    | Use a view that the message lists, or add `[views.x]`.              |
+| ``--view needs one `nondum.toml` ``                  | Name paths that use the same `nondum.toml`.                         |
+| `--body cannot be used with --format json`           | Leave out `--body`. The JSON always has the body.                   |
+| `the following required arguments were not provided` | Add `--check`: the date levels and `--format github` need it.       |
