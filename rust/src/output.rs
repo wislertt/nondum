@@ -15,11 +15,10 @@ const TITLE_LIMIT: usize = 200;
 const WIDEST: usize = 100;
 const BOLD: &str = "1";
 const DIM: &str = "2";
-const RED: &str = "1;31";
-const YELLOW: &str = "1;33";
-const BLUE: &str = "1;34";
+const RED: &str = "31";
+const YELLOW: &str = "33";
+const BOLD_RED: &str = "1;31";
 const GREEN: &str = "1;32";
-const MAGENTA: &str = "35";
 const CYAN: &str = "36";
 
 #[derive(Clone, Copy)]
@@ -39,8 +38,9 @@ impl Colour {
         }
     }
 
-    pub fn level(self, level: Level) -> String {
-        self.paint(level_code(level), level.name())
+    /// The start of a message on stderr, as clap paints it.
+    pub fn error_label(self) -> String {
+        self.paint(BOLD_RED, "error")
     }
 }
 
@@ -48,7 +48,7 @@ fn level_code(level: Level) -> &'static str {
     match level {
         Level::Error => RED,
         Level::Warn => YELLOW,
-        Level::Info => BLUE,
+        Level::Info => DIM,
     }
 }
 
@@ -160,33 +160,33 @@ pub fn list_text(report: &Report, found: &[&Found], view: &View, colour: Colour)
         ));
         return text;
     }
+    if view.look == Look::Check {
+        text.push_str(&format!(
+            "{}. {}\n",
+            check_counts(&rows, colour),
+            colour.paint(DIM, &files(report))
+        ));
+        return text;
+    }
     let total = format!("{} marker{}", rows.len(), plural(rows.len()));
     text.push_str(&colour.paint(BOLD, &total));
-    let counts: Vec<String> = [
-        Group::SyntaxError,
-        Group::Overdue,
-        Group::Ready,
-        Group::Unscheduled,
-        Group::Deferred,
-    ]
-    .into_iter()
-    .filter_map(|group| {
-        let of_group = rows.iter().filter(|row| row.group == group);
-        let count = of_group.clone().count();
-        let mut words = format!("{count} {}", group.heading().to_lowercase());
-        if group == Group::SyntaxError {
-            words.push_str(plural(count));
-        }
-        (count > 0).then(|| colour.paint(state_code(group, of_group), &words))
-    })
-    .collect();
+    let counts: Vec<String> = Group::ALL
+        .into_iter()
+        .filter_map(|group| {
+            let of_group = rows.iter().filter(|row| row.group == group);
+            let count = of_group.clone().count();
+            let mut words = format!("{count} {}", group.heading().to_lowercase());
+            if group == Group::SyntaxError {
+                words.push_str(plural(count));
+            }
+            (count > 0).then(|| colour.paint(state_code(group, of_group), &words))
+        })
+        .collect();
     if !counts.is_empty() {
         text.push_str(&format!(": {}", counts.join(", ")));
     }
     text.push_str(&format!(". {}\n", colour.paint(DIM, &files(report))));
-    if view.look == Look::Check {
-        text.push_str(&format!("{}\n", verdict(&rows, colour)));
-    } else if rows.iter().any(|row| row.group == Group::SyntaxError) {
+    if rows.iter().any(|row| row.group == Group::SyntaxError) {
         text.push_str(&format!(
             "{} {}\n",
             colour.paint(DIM, "What is wrong with the syntax:"),
@@ -198,25 +198,62 @@ pub fn list_text(report: &Report, found: &[&Found], view: &View, colour: Colour)
 
 // A marker counts once, at its highest level.
 fn verdict(rows: &[Row], colour: Colour) -> String {
-    let levels: Vec<Level> = rows.iter().filter_map(|row| row.level).collect();
-    if levels.is_empty() {
+    if rows.iter().all(|row| row.level.is_none()) {
         return colour.paint(GREEN, "No problems.");
     }
-    let count = |level: Level, name: &str| {
-        let count = levels.iter().filter(|one| **one == level).count();
-        let ending = match level {
-            Level::Info => "",
-            _ => plural(count),
-        };
+    let counts = [Level::Error, Level::Warn, Level::Info].map(|level| {
+        let count = rows.iter().filter(|row| row.level == Some(level)).count();
         let code = if count > 0 { level_code(level) } else { DIM };
-        colour.paint(code, &format!("{count} {name}{ending}"))
-    };
-    format!(
-        "{}, {}, {}.",
-        count(Level::Error, "error"),
-        count(Level::Warn, "warning"),
-        count(Level::Info, "info"),
-    )
+        colour.paint(code, &level_count(level, count))
+    });
+    format!("{}.", counts.join(", "))
+}
+
+fn level_count(level: Level, count: usize) -> String {
+    match level {
+        Level::Error => format!("{count} error{}", plural(count)),
+        Level::Warn => format!("{count} warning{}", plural(count)),
+        Level::Info => format!("{count} info"),
+    }
+}
+
+// As `verdict`, with the states inside their level and no zeros.
+fn check_counts(rows: &[Row], colour: Colour) -> String {
+    let mut parts = Vec::new();
+    for level in [Level::Error, Level::Warn, Level::Info] {
+        let states: Vec<(usize, String)> = Group::ALL
+            .into_iter()
+            .map(|group| {
+                let here = |row: &&Row| row.level == Some(level) && row.group == group;
+                let name = match group {
+                    Group::SyntaxError => "syntax".to_string(),
+                    _ => group.heading().to_lowercase(),
+                };
+                (rows.iter().filter(here).count(), name)
+            })
+            .filter(|(count, _)| *count > 0)
+            .collect();
+        let inside = match states.as_slice() {
+            [] => continue,
+            [(_, name)] => name.clone(),
+            several => several
+                .iter()
+                .map(|(count, name)| format!("{count} {name}"))
+                .collect::<Vec<_>>()
+                .join(", "),
+        };
+        let count = states.iter().map(|(count, _)| count).sum();
+        let part = format!("{} ({inside})", level_count(level, count));
+        parts.push(colour.paint(level_code(level), &part));
+    }
+    if parts.is_empty() {
+        parts.push(colour.paint(GREEN, "No problems"));
+    }
+    let deferred = rows.iter().filter(|row| row.level.is_none()).count();
+    if deferred > 0 {
+        parts.push(colour.paint(DIM, &format!("{deferred} deferred")));
+    }
+    parts.join(", ")
 }
 
 struct Row<'a> {
@@ -270,7 +307,6 @@ impl<'a> Row<'a> {
     fn lines(&self, view: &View, colour: Colour) -> String {
         let marker = &self.one.marker;
         let later = self.group == Group::Deferred;
-        let tone = |code| if later { DIM } else { code };
         let state = state_code(self.group, [self]);
         let width = view.width();
 
@@ -299,8 +335,8 @@ impl<'a> Row<'a> {
         let mut text = format!(
             "{} {level}{}  {}{}{}\n",
             colour.paint(state, mark),
-            colour.paint(tone(MAGENTA), &word),
-            colour.paint(tone(BOLD), &title),
+            colour.paint(DIM, &word),
+            colour.paint(if later { DIM } else { BOLD }, &title),
             " ".repeat(space),
             colour.paint(state, &self.timing),
         );
@@ -323,7 +359,7 @@ impl<'a> Row<'a> {
 
         text.push_str(&indent);
         if let Some(owner) = &marker.owner {
-            text.push_str(&colour.paint(tone(CYAN), &plain(owner)));
+            text.push_str(&colour.paint(DIM, &plain(owner)));
             text.push_str(&colour.paint(DIM, " · "));
         }
         let place = format!("{}:{}", plain(&self.one.path), marker.line);
@@ -351,7 +387,7 @@ fn state_code<'a>(group: Group, rows: impl IntoIterator<Item = &'a Row<'a>>) -> 
     level.map_or(
         match group {
             Group::Ready => YELLOW,
-            Group::Unscheduled => BLUE,
+            Group::Unscheduled => DIM,
             _ => RED,
         },
         level_code,

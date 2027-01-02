@@ -57,8 +57,8 @@ fn each_marker_shows_its_level_and_syntax_message_then_the_totals() {
             "         web/banner.ts:5\n\n".to_string(),
             head("○        TODO  pad the id to 10 digits", "in 20 days"),
             "         sam · src/tracker.py:4\n\n".to_string(),
-            "4 markers: 1 syntax error, 1 overdue, 1 unscheduled, 1 deferred. Files checked: 4.\n\
-             2 errors, 0 warnings, 1 info.\n"
+            "2 errors (1 syntax, 1 overdue), 1 info (unscheduled), 1 deferred. \
+             Files checked: 4.\n"
                 .to_string(),
         ]
         .concat()
@@ -93,9 +93,27 @@ fn each_date_has_its_level() {
         ]
     );
     assert!(
-        run.stdout.ends_with("\n1 error, 3 warnings, 1 info.\n"),
+        run.stdout.ends_with(
+            "\n\n1 error (overdue), 3 warnings (ready), 1 info (unscheduled), 1 deferred. \
+             Files checked: 1.\n"
+        ),
         "{}",
         run.stdout
+    );
+}
+
+#[test]
+fn a_check_with_nothing_wrong_says_so() {
+    let repo = Repo::new("check-fine");
+    repo.file("a.rs", "fn main() {}\n");
+    let end = || repo.run(&["list", "--check", "--today", TODAY]).stdout;
+    assert_eq!(end(), "No problems. Files checked: 1.\n");
+
+    repo.file("a.rs", "// TODO(2027-06-01): not yet\n");
+    let text = end();
+    assert!(
+        text.ends_with("\n\nNo problems, 1 deferred. Files checked: 1.\n"),
+        "{text}"
     );
 }
 
@@ -116,7 +134,9 @@ fn only_warnings_exit_0_and_the_plain_list_never_fails() {
     let warned = repo.run(&["list", "--check", "--today", TODAY]);
     assert_eq!(warned.code, 0, "{}", warned.stderr);
     assert!(
-        warned.stdout.ends_with("\n0 errors, 1 warning, 0 info.\n"),
+        warned
+            .stdout
+            .ends_with("\n\n1 warning (ready). Files checked: 1.\n"),
         "{}",
         warned.stdout
     );
@@ -158,8 +178,7 @@ fn a_marker_with_two_findings_counts_once_at_its_highest_level() {
             head("● error  TODO  x", "syntax error"),
             "         an owner is required\n         a link is required\n         a.rs:1\n\n"
                 .to_string(),
-            "1 marker: 1 syntax error. Files checked: 2.\n1 error, 0 warnings, 0 info.\n"
-                .to_string(),
+            "1 error (syntax). Files checked: 2.\n".to_string(),
         ]
         .concat()
     );
@@ -192,9 +211,8 @@ fn a_syntax_error_does_not_hide_a_date_that_came() {
     assert_eq!(messages("later"), [syntax]);
     assert_eq!(messages("never"), [syntax]);
     assert!(
-        run.stdout.ends_with(
-            "\n4 markers: 4 syntax errors. Files checked: 1.\n4 errors, 0 warnings, 0 info.\n"
-        ),
+        run.stdout
+            .ends_with("\n\n4 errors (syntax). Files checked: 1.\n"),
         "{}",
         run.stdout
     );

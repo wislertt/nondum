@@ -62,12 +62,12 @@ fn a_list_in_a_terminal_colours_each_part_and_keeps_codes_of_a_comment_out() {
 
     assert_eq!(
         text,
-        "\x1b[1;31m●\x1b[0m \x1b[35mTODO\x1b[0m  \x1b[1mred  [31m 2Jdone\x1b[0m    \
-         \x1b[1;31m45 days late\x1b[0m\n\
+        "\x1b[31m●\x1b[0m \x1b[2mTODO\x1b[0m  \x1b[1mred  [31m 2Jdone\x1b[0m    \
+         \x1b[31m45 days late\x1b[0m\n\
          \x20 so  [2J\n\
-         \x20 \x1b[36mana\x1b[0m\x1b[2m · \x1b[0m\x1b[2ma.rs:1\x1b[0m\n\
+         \x20 \x1b[2mana\x1b[0m\x1b[2m · \x1b[0m\x1b[2ma.rs:1\x1b[0m\n\
          \n\
-         \x1b[1m1 marker\x1b[0m: \x1b[1;31m1 overdue\x1b[0m. \x1b[2mFiles checked: 1.\x1b[0m\n"
+         \x1b[1m1 marker\x1b[0m: \x1b[31m1 overdue\x1b[0m. \x1b[2mFiles checked: 1.\x1b[0m\n"
     );
 }
 
@@ -105,10 +105,10 @@ fn each_state_has_its_colour_in_headings_marks_and_counts() {
     let text = shown(&report, grouped, true);
 
     for (code, heading, count) in [
-        ("1;33", "Syntax error", "1 syntax error"),
-        ("1;31", "Overdue", "1 overdue"),
-        ("1;33", "Ready", "1 ready"),
-        ("1;34", "Unscheduled", "1 unscheduled"),
+        ("33", "Syntax error", "1 syntax error"),
+        ("31", "Overdue", "1 overdue"),
+        ("33", "Ready", "1 ready"),
+        ("2", "Unscheduled", "1 unscheduled"),
         ("2", "Deferred", "1 deferred"),
     ] {
         let heading = format!("\x1b[{code}m{heading}\x1b[0m \x1b[2m1\x1b[0m\n\n\x1b[{code}m");
@@ -193,17 +193,16 @@ fn a_check_in_a_terminal_colours_the_mark_level_and_timing_by_the_level() {
 
     assert_eq!(
         text,
-        "\x1b[1;34m●\x1b[0m \x1b[1;34minfo\x1b[0m   \x1b[35mTODO\x1b[0m  \x1b[1ma\x1b[0m\
-         \x20            \x1b[1;34munscheduled\x1b[0m\n\
+        "\x1b[2m●\x1b[0m \x1b[2minfo\x1b[0m   \x1b[2mTODO\x1b[0m  \x1b[1ma\x1b[0m\
+         \x20            \x1b[2munscheduled\x1b[0m\n\
          \x20        \x1b[2ma.rs:1\x1b[0m\n\
          \n\
          \x1b[2m○\x1b[0m        \x1b[2mTODO\x1b[0m  \x1b[2mb\x1b[0m\
          \x20             \x1b[2min 61 days\x1b[0m\n\
          \x20        \x1b[2ma.rs:2\x1b[0m\n\
          \n\
-         \x1b[1m2 markers\x1b[0m: \x1b[1;34m1 unscheduled\x1b[0m, \x1b[2m1 deferred\x1b[0m. \
-         \x1b[2mFiles checked: 1.\x1b[0m\n\
-         \x1b[2m0 errors\x1b[0m, \x1b[2m0 warnings\x1b[0m, \x1b[1;34m1 info\x1b[0m.\n"
+         \x1b[2m1 info (unscheduled)\x1b[0m, \x1b[2m1 deferred\x1b[0m. \
+         \x1b[2mFiles checked: 1.\x1b[0m\n"
     );
 }
 
@@ -214,7 +213,10 @@ fn a_raised_level_colours_the_count_of_its_state_too() {
 
     let text = shown(&report, checked(Look::Check, 40), true);
 
-    assert!(text.contains("\x1b[1;31m1 unscheduled\x1b[0m"), "{text:?}");
+    assert!(
+        text.contains("\x1b[31m1 error (unscheduled)\x1b[0m"),
+        "{text:?}"
+    );
 }
 
 #[test]
@@ -233,7 +235,7 @@ fn lint_ends_with_the_verdict_and_keeps_codes_of_a_message_out() {
     );
     assert!(
         text.ends_with(
-            "\n\n\x1b[2m0 errors\x1b[0m, \x1b[1;33m1 warning\x1b[0m, \x1b[2m0 info\x1b[0m. \
+            "\n\n\x1b[2m0 errors\x1b[0m, \x1b[33m1 warning\x1b[0m, \x1b[2m0 info\x1b[0m. \
              \x1b[2mFiles checked: 1.\x1b[0m\n"
         ),
         "{text:?}"

@@ -36,6 +36,14 @@ pub enum Group {
 }
 
 impl Group {
+    pub const ALL: [Self; 5] = [
+        Self::SyntaxError,
+        Self::Overdue,
+        Self::Ready,
+        Self::Unscheduled,
+        Self::Deferred,
+    ];
+
     pub fn of(one: &Found, today: Date) -> Self {
         if one.syntax.is_empty() {
             Self::by_date(&one.marker, today)

@@ -139,7 +139,7 @@ fn main() -> ExitCode {
 }
 
 fn fail(error: &str) -> ExitCode {
-    let label = colour(&std::io::stderr()).level(Level::Error);
+    let label = colour(&std::io::stderr()).error_label();
     eprintln!("{label}: {error}");
     ExitCode::from(2)
 }
