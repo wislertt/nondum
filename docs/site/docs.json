@@ -2,7 +2,7 @@
     "$schema": "https://www.mintlify.com/docs.json",
     "theme": "mint",
     "name": "nondum",
-    "description": "A small command-line tool that checks and lists the TODO comments of any repository, and brings one back on the day it matters.",
+    "description": "A TODO tracker. Get things done at the right time. Nothing gets forgotten.",
     "colors": {
         "primary": "#CF2A6D",
         "light": "#EC6A9E",

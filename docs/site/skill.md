@@ -9,6 +9,8 @@ metadata:
 
 # nondum
 
+A TODO tracker. Get things done at the right time. Nothing gets forgotten.
+
 nondum reads the comments of a repository and never changes a file. A date in a marker says when to look at it again.
 
 ## Write a marker
