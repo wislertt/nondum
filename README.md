@@ -6,7 +6,7 @@
 [![codecov](https://codecov.io/gh/wislertt/nondum/graph/badge.svg)](https://codecov.io/gh/wislertt/nondum)
 [![crates.io](https://img.shields.io/crates/v/nondum?color=green)](https://crates.io/crates/nondum)
 [![pypi](https://img.shields.io/pypi/v/nondum.svg?color=blue)](https://pypi.org/project/nondum/)
-[![npm](https://img.shields.io/npm/v/nondum?color=red)](https://www.npmjs.com/package/nondum)
+[![npm](https://img.shields.io/npm/v/nondum?color=green)](https://www.npmjs.com/package/nondum)
 [![status](https://img.shields.io/pypi/status/nondum)](https://pypi.org/project/nondum/)
 [![license](https://img.shields.io/pypi/l/nondum)](https://pypi.org/project/nondum/)
 [![downloads](https://static.pepy.tech/personalized-badge/nondum?period=total&units=international_system&left_color=grey&right_color=blue&left_text=pypi%20downloads)](https://pepy.tech/projects/nondum)
