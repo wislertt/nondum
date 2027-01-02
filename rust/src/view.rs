@@ -1,11 +1,14 @@
 use clap::{ArgAction, Args, ValueEnum};
 use jiff::civil::Date;
+use serde::Deserialize;
 
 use crate::output::GroupBy;
+use crate::parser::is_owner_name;
 use crate::report::{Found, Group};
 
-/// The markers a list shows, and how.
-#[derive(Args, Clone, Default)]
+/// The markers a list shows, and how: typed as flags, or named in the config.
+#[derive(Args, Clone, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct View {
     /// Only markers with this status; may be given more than once.
     #[arg(long, value_enum)]
@@ -28,6 +31,39 @@ pub struct View {
 }
 
 impl View {
+    /// What is wrong in a view of a config with these marker words.
+    pub fn mistake(&self, words: &[String]) -> Option<String> {
+        if let Some(name) = self.repeated_grouping() {
+            return Some(format!("group_by names `{name}` twice"));
+        }
+        if let Some(word) = self.marker.iter().find(|word| !words.contains(word)) {
+            return Some(format!(
+                "`{word}` is not one of the marker words: {}",
+                names(words)
+            ));
+        }
+        let owner = self.owner.iter().find(|owner| !is_owner_name(owner))?;
+        Some(format!("`{owner}` is not an owner name"))
+    }
+
+    /// What is left of this view once the typed flags have replaced their keys.
+    pub fn without(mut self, typed: &Self) -> Self {
+        if !typed.status.is_empty() {
+            self.status.clear();
+        }
+        if !typed.marker.is_empty() {
+            self.marker.clear();
+        }
+        if !typed.owner.is_empty() || typed.no_owner {
+            self.owner.clear();
+            self.no_owner = false;
+        }
+        if !typed.group_by.is_empty() {
+            self.group_by.clear();
+        }
+        self
+    }
+
     pub fn keeps(&self, one: &Found, today: Date) -> bool {
         let marker = &one.marker;
         // A syntax error must not hide a date that came.
@@ -49,4 +85,9 @@ impl View {
         let value = by[at].to_possible_value()?;
         Some(value.get_name().to_string())
     }
+}
+
+pub fn names(names: &[String]) -> String {
+    let quoted: Vec<String> = names.iter().map(|name| format!("`{name}`")).collect();
+    quoted.join(", ")
 }

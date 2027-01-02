@@ -10,6 +10,7 @@ use toml::Spanned;
 use crate::parser::{Rule, Rules, is_owner_name};
 use crate::projects::Projects;
 use crate::scanner::Language;
+use crate::view::{self, View};
 
 const FILE_NAME: &str = "nondum.toml";
 const DEFAULT_MARKERS: [&str; 4] = ["TODO", "FIXME", "HACK", "XXX"];
@@ -79,6 +80,9 @@ pub struct Config {
     /// Only what a marker sets itself.
     marker_levels: BTreeMap<String, Levels>,
     projects: Projects,
+    /// In the order of the file.
+    views: Vec<(String, View)>,
+    default_view: Option<String>,
     root: PathBuf,
     exclude: Gitignore,
 }
@@ -95,6 +99,8 @@ struct Written {
     require: Vec<Field>,
     languages: BTreeMap<String, WrittenLanguage>,
     projects: Vec<String>,
+    default_view: Option<String>,
+    views: BTreeMap<Spanned<String>, View>,
 }
 
 #[derive(Default, Deserialize)]
@@ -251,6 +257,17 @@ impl Config {
                 .map_err(|error| format!("[languages.{name}] {error}"))
             })
             .collect::<Result<_, _>>()?;
+        let mut views: Vec<(Spanned<String>, View)> = written.views.into_iter().collect();
+        views.sort_by_key(|(name, _)| name.span().start);
+        let views: Vec<(String, View)> = views
+            .into_iter()
+            .map(|(name, view)| (name.into_inner(), view))
+            .collect();
+        for (name, view) in &views {
+            if let Some(mistake) = view.mistake(&words) {
+                return Err(format!("[views.{name}] {mistake}"));
+            }
+        }
         let mut exclude = GitignoreBuilder::new(root);
         for pattern in &written.exclude {
             exclude
@@ -260,7 +277,7 @@ impl Config {
         let exclude = exclude
             .build()
             .map_err(|error| format!("exclude: {error}"))?;
-        Ok(Self {
+        let config = Self {
             rules,
             words,
             require,
@@ -269,9 +286,32 @@ impl Config {
             levels: written.levels,
             marker_levels,
             projects: Projects::new(&written.projects)?,
+            views,
+            default_view: written.default_view,
             root: root.to_path_buf(),
             exclude,
+        };
+        config
+            .default_view()
+            .map_err(|error| format!("default_view: {error}"))?;
+        Ok(config)
+    }
+
+    /// The view and its name.
+    pub fn view(&self, name: &str) -> Result<(String, View), String> {
+        if let Some(found) = self.views.iter().find(|(one, _)| one == name) {
+            return Ok(found.clone());
+        }
+        let known: Vec<String> = self.views.iter().map(|(name, _)| name.clone()).collect();
+        Err(match known.as_slice() {
+            [] => format!("no view `{name}`; no view is set up in {FILE_NAME}"),
+            known => format!("no view `{name}`; the views are {}", view::names(known)),
         })
+    }
+
+    pub fn default_view(&self) -> Result<Option<(String, View)>, String> {
+        let name = self.default_view.as_deref();
+        name.map(|name| self.view(name)).transpose()
     }
 
     /// A flag wins, then the marker's own level, then `[levels]`.

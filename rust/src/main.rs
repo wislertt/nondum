@@ -1,6 +1,7 @@
 use std::io::{ErrorKind, IsTerminal, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::sync::Arc;
 
 use clap::builder::styling::{AnsiColor, Styles};
 use clap::{Args, CommandFactory, Parser, Subcommand, ValueEnum};
@@ -17,7 +18,9 @@ mod report;
 mod scanner;
 mod view;
 
-use config::{DEFAULT_OVERDUE, DEFAULT_READY, DEFAULT_SYNTAX, DEFAULT_UNSCHEDULED, Level, Levels};
+use config::{
+    Config, DEFAULT_OVERDUE, DEFAULT_READY, DEFAULT_SYNTAX, DEFAULT_UNSCHEDULED, Level, Levels,
+};
 use output::{Colour, GroupBy, Layout, Look};
 use report::{Found, Group, Problem, Report};
 use view::View;
@@ -52,6 +55,12 @@ enum Command {
     List {
         #[command(flatten)]
         common: Common,
+        /// Use this view of `nondum.toml`; a flag replaces the same key of it.
+        #[arg(long)]
+        view: Option<String>,
+        /// Use no view: every marker, in one flat list.
+        #[arg(long, conflicts_with = "view")]
+        no_view: bool,
         /// Check the dates and the syntax: show each level, and exit 1 on an error.
         #[arg(long)]
         check: bool,
@@ -185,6 +194,8 @@ fn run(command: Command) -> Result<(String, ExitCode), String> {
         }
         Command::List {
             common,
+            view,
+            no_view,
             check,
             format,
             unscheduled,
@@ -219,13 +230,22 @@ fn run(command: Command) -> Result<(String, ExitCode), String> {
                 syntax: None,
             };
             let report = read(&common, flags)?;
-            let mut found: Vec<&Found> = report
+            let is_text = matches!(format, ListFormat::Text);
+            let chosen = match view {
+                Some(name) => Some(typed_view(&report.configs, &name)?),
+                None if no_view || check || !is_text => None,
+                None => default_view(&report.configs)?,
+            };
+            let (view_name, view) = chosen.unwrap_or_default();
+            let view = view.without(&typed);
+            let asked = report
                 .found
                 .iter()
-                .filter(|one| typed.keeps(one, report.today))
-                .collect();
+                .filter(|one| typed.keeps(one, report.today));
+            let (mut found, hidden): (Vec<&Found>, Vec<&Found>) =
+                asked.partition(|one| view.keeps(one, report.today));
             // The JSON and the issue of a check go by path and line.
-            if !check || matches!(format, ListFormat::Text) {
+            if !check || is_text {
                 // Stable, so markers of one day stay in order of path and line.
                 found.sort_by_key(|one| {
                     let group = Group::of(one, report.today);
@@ -239,7 +259,14 @@ fn run(command: Command) -> Result<(String, ExitCode), String> {
             let output = match format {
                 ListFormat::Text => {
                     let look = if check { Look::Check } else { Look::List };
-                    text(&report, &found, look, typed.group_by, typed.body)
+                    let group_by = [typed.group_by, view.group_by].concat();
+                    let body = typed.body || view.body;
+                    let mut text = text(&report, &found, look, group_by, body);
+                    if !hidden.is_empty() {
+                        let colour = colour(&std::io::stdout());
+                        text.push_str(&output::hidden_line(&view_name, hidden.len(), colour));
+                    }
+                    text
                 }
                 ListFormat::Json => output::json(report.today, &found, &problems),
                 ListFormat::Github => output::github(report.today, &found),
@@ -251,6 +278,21 @@ fn run(command: Command) -> Result<(String, ExitCode), String> {
             };
             Ok((output, code))
         }
+    }
+}
+
+fn typed_view(configs: &[Arc<Config>], name: &str) -> Result<(String, View), String> {
+    match configs {
+        [config] => config.view(name),
+        _ => Err("--view needs one `nondum.toml`, and these paths use different ones".to_string()),
+    }
+}
+
+// A view of one repo must not hide the markers of another.
+fn default_view(configs: &[Arc<Config>]) -> Result<Option<(String, View)>, String> {
+    match configs {
+        [config] => config.default_view(),
+        _ => Ok(None),
     }
 }
 

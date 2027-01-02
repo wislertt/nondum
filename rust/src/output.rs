@@ -3,7 +3,7 @@ use std::ffi::OsStr;
 
 use clap::ValueEnum;
 use jiff::civil::Date;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::config::Level;
 use crate::parser::{Marker, State};
@@ -52,7 +52,8 @@ fn level_code(level: Level) -> &'static str {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, ValueEnum)]
+#[derive(Clone, Copy, PartialEq, Deserialize, ValueEnum)]
+#[serde(rename_all = "kebab-case")]
 pub enum GroupBy {
     Status,
     Marker,
@@ -217,6 +218,20 @@ pub fn list_text(report: &Report, found: &[&Found], layout: &Layout, colour: Col
         ));
     }
     text
+}
+
+pub fn hidden_line(view: &str, hidden: usize, colour: Colour) -> String {
+    let them = if hidden == 1 { "it" } else { "them" };
+    let text = format!(
+        "Hidden by the view {}: {hidden} marker{}. To show {them}:",
+        plain(view),
+        plural(hidden)
+    );
+    format!(
+        "{} {}\n",
+        colour.paint(DIM, &text),
+        colour.paint(CYAN, "--no-view")
+    )
 }
 
 // A marker counts once, at its highest level.
