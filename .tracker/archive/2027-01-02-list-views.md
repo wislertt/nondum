@@ -1,3 +1,0 @@
-- **Navigation**: `bake test` fails in a new worktree with `tsc: command not found` until the Node packages are installed. `CONTRIBUTING.md` says to run `bake setup-dev`, and `AGENTS.md` lists `bake test` without saying so.
-- **Automated checks**: after merges on `main` that changed action pins, the first `bake lint` in a new worktree rewrote `bake.lock` with those pins, so an unrelated branch had to commit it.
-- **Read**: `CODING_STANDARDS.md`, `CONTRIBUTING.md`, `GLOSSARY.md`, `docs/agents/debrief.md`, `docs/agents/issue-tracker.md`
