@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <title>nondum brand preview</title>
+        <link rel="icon" href="../../docs/site/img/brand/favicon.ico" />
+        <style>
+            body {
+                margin: 0;
+                font: 13px/1.4 system-ui, sans-serif;
+                background: #fff;
+                color: #1f1b1e;
+            }
+            section {
+                padding: 8px 24px 24px;
+            }
+            .dark {
+                background: #1f1b1e;
+                color: #f4f0f2;
+            }
+            .row {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 24px;
+                align-items: flex-end;
+                margin-top: 24px;
+            }
+            .cap {
+                margin-top: 6px;
+                text-align: center;
+            }
+            .zoom {
+                image-rendering: pixelated;
+            }
+        </style>
+    </head>
+    <body>
+        <section class="light"></section>
+        <section class="dark"></section>
+        <script>
+            const dir = "../../docs/site/img/brand/"
+            const cell = (src, width, label, zoom) =>
+                `<div><img src="${dir}${src}" width="${width}" alt=""${zoom ? ' class="zoom"' : ""} />` +
+                `<div class="cap">${label}</div></div>`
+            const row = (cells) => `<div class="row">${cells.join("")}</div>`
+            for (const mode of ["light", "dark"]) {
+                const word = mode === "dark" ? "nondum-wordmark-dark.svg" : "nondum-wordmark.svg"
+                const mono = mode === "dark" ? "nondum-mark-mono-white.svg" : "nondum-mark-mono-dark.svg"
+                document.querySelector(`.${mode}`).innerHTML = [
+                    row([600, 300, 150].map((w) => cell(word, w, `wordmark ${w}`))),
+                    row([
+                        ...[128, 64, 48, 32].map((s) => cell("nondum-mark.svg", s, s)),
+                        ...[24, 16].map((s) => cell("nondum-mark-small.svg", s, `${s} small`)),
+                        cell(mono, 128, "one colour"),
+                    ]),
+                    row(
+                        [16, 32, 48].flatMap((s) => [
+                            cell(`favicon-${s}.png`, s, s),
+                            cell(`favicon-${s}.png`, s * 8, `${s} x 8`, true),
+                        ])
+                    ),
+                    row([
+                        cell("favicon.ico", 32, "ico"),
+                        cell("apple-touch-icon.png", 180, "touch"),
+                        cell("nondum-mark-256.png", 256, "256"),
+                        cell("nondum-mark-512.png", 256, "512 at half"),
+                    ]),
+                    row([cell(`og-card-${mode}.png`, 600, "OG card at half")]),
+                ].join("")
+            }
+        </script>
+    </body>
+</html>

@@ -13,8 +13,8 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://cdn.jsdelivr.net/gh/wislertt/nondum@main/assets/logo/wordmark-dark.svg">
-    <img src="https://cdn.jsdelivr.net/gh/wislertt/nondum@main/assets/logo/wordmark.svg" width="300" alt="nondum logo">
+    <source media="(prefers-color-scheme: dark)" srcset="https://cdn.jsdelivr.net/gh/wislertt/nondum@main/docs/site/img/brand/nondum-wordmark-dark.svg">
+    <img src="https://cdn.jsdelivr.net/gh/wislertt/nondum@main/docs/site/img/brand/nondum-wordmark.svg" width="300" alt="nondum logo">
   </picture>
 </p>
 
@@ -458,4 +458,4 @@ A flag wins over a marker's own level, which wins over `[levels]`. An unknown ke
 
 [Apache-2.0](LICENSE)
 
-The wordmark in `assets/logo/` uses outlined paths from [Outfit](https://fonts.google.com/specimen/Outfit), licensed under the [SIL Open Font License 1.1](https://openfontlicense.org/open-font-license-official-text/).
+The wordmark in `docs/site/img/brand/` uses outlined paths from [Outfit](https://fonts.google.com/specimen/Outfit), licensed under the [SIL Open Font License 1.1](https://openfontlicense.org/open-font-license-official-text/).
