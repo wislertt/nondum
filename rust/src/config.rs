@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use toml::Spanned;
 
 use crate::parser::{Rule, Rules, is_owner_name};
+use crate::projects::Projects;
 use crate::scanner::Language;
 
 const FILE_NAME: &str = "nondum.toml";
@@ -77,6 +78,7 @@ pub struct Config {
     levels: Levels,
     /// Only what a marker sets itself.
     marker_levels: BTreeMap<String, Levels>,
+    projects: Projects,
     root: PathBuf,
     exclude: Gitignore,
 }
@@ -92,6 +94,7 @@ struct Written {
     owners: BTreeMap<String, Owner>,
     require: Vec<Field>,
     languages: BTreeMap<String, WrittenLanguage>,
+    projects: Vec<String>,
 }
 
 #[derive(Default, Deserialize)]
@@ -265,6 +268,7 @@ impl Config {
             languages,
             levels: written.levels,
             marker_levels,
+            projects: Projects::new(&written.projects)?,
             root: root.to_path_buf(),
             exclude,
         })
@@ -274,6 +278,12 @@ impl Config {
     pub fn levels_of(&self, word: &str, flags: Levels) -> Levels {
         let own = self.marker_levels.get(word).copied().unwrap_or_default();
         flags.or(own).or(self.levels)
+    }
+
+    /// The folder of the project `path` is in, and that folder from the config's own.
+    pub fn project(&self, path: &Path) -> Option<(PathBuf, PathBuf)> {
+        let inside = self.projects.of(path.strip_prefix(&self.root).ok()?)?;
+        Some((self.root.join(&inside), inside))
     }
 
     pub fn excludes(&self, path: &Path, is_folder: bool) -> bool {

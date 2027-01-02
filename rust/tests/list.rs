@@ -502,6 +502,81 @@ fn several_groupings_share_one_heading_the_first_one_outside() {
 }
 
 #[test]
+fn projects_head_their_files_by_path_the_deepest_one_first_in_line() {
+    let repo = Repo::new("list-by-project");
+    repo.file(
+        "nondum.toml",
+        "projects = [\"services/*\", \"services/*/*/\", \"web\"]\n",
+    );
+    for path in [
+        "web/a.ts",
+        "webs/a.ts",
+        "services/a.rs",
+        "services/pay/a.rs",
+        "services/pay/api/a.rs",
+        "services/pay/api/src/deep/b.rs",
+        "services/mail/api/a.rs",
+        "a.rs",
+        "web.ts",
+    ] {
+        repo.file(path, "// TODO: x\n");
+    }
+    let expected = [
+        "services/mail/api 1",
+        "services/pay 1",
+        "services/pay/api 2",
+        "web 1",
+        "No project 4",
+    ];
+
+    assert_eq!(headings(&repo, &["--group-by", "project"]), expected);
+    let run = repo.run_in("services/pay", &["list", "--group-by", "project,marker"]);
+    assert!(
+        run.stdout.starts_with("services/pay · TODO 1\n\n"),
+        "{}{}",
+        run.stdout,
+        run.stderr
+    );
+}
+
+#[test]
+fn without_projects_everything_stands_under_no_project() {
+    let repo = Repo::new("list-no-projects");
+    repo.file("services/a.rs", "// TODO: x\n");
+
+    assert_eq!(
+        headings(&repo, &["--group-by", "project"]),
+        ["No project 1"]
+    );
+}
+
+#[test]
+fn projects_of_several_repos_keep_their_repo_in_the_heading() {
+    let repo = Repo::new("list-projects-repos");
+    for name in ["one", "two"] {
+        repo.file(&format!("{name}/.git/HEAD"), "")
+            .file(&format!("{name}/nondum.toml"), "projects = [\"apps/*\"]\n")
+            .file(&format!("{name}/apps/shop/a.rs"), "// TODO: x\n");
+    }
+
+    assert_eq!(
+        headings(&repo, &["one", "two", "--group-by", "project"]),
+        ["one/apps/shop 1", "two/apps/shop 1"]
+    );
+    let run = repo.run_in(
+        "one/apps/shop",
+        &["list", ".", "../../../two", "--group-by", "project"],
+    );
+    assert!(
+        run.stdout.starts_with(". 1\n\n")
+            && run.stdout.contains("\n\n\n../../../two/apps/shop 1\n\n"),
+        "{}{}",
+        run.stdout,
+        run.stderr
+    );
+}
+
+#[test]
 fn a_grouping_named_twice_cannot_run() {
     let repo = Repo::new("list-by-twice");
 

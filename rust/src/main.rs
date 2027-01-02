@@ -12,6 +12,7 @@ mod config;
 mod files;
 mod output;
 mod parser;
+mod projects;
 mod report;
 mod scanner;
 mod view;

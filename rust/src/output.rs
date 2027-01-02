@@ -58,6 +58,7 @@ pub enum GroupBy {
     Marker,
     Owner,
     File,
+    Project,
 }
 
 impl GroupBy {
@@ -76,6 +77,10 @@ impl GroupBy {
                 .as_deref()
                 .map_or(Key::Missing("No owner"), Key::Name),
             Self::File => Key::Name(&one.path),
+            Self::Project => one
+                .project
+                .as_deref()
+                .map_or(Key::Missing("No project"), Key::Name),
         }
     }
 }

@@ -295,6 +295,12 @@ fn a_github_login_may_hold_an_underscore() {
 #[case("require = [\"title\"]", "title")]
 #[case("[markers.TODO]\nrequire = [\"title\"]", "title")]
 #[case("[markers.TODO]\nlevels = { late = \"warn\" }", "late")]
+#[case("projects = [\"/apps\"]", "`/apps` is not a project folder")]
+#[case("projects = [\"apps/../x\"]", "`apps/../x` is not a project folder")]
+#[case("projects = [\"./apps\"]", "`./apps` is not a project folder")]
+#[case("projects = [\"\"]", "`` is not a project folder")]
+#[case("projects = [\"apps/**\"]", "`apps/**` is not a project folder")]
+#[case("projects = [\"apps/web-*\"]", "`*` stands for one whole folder name")]
 #[case("forbidden = ", "nondum.toml")]
 fn a_wrong_config_cannot_run(
     #[context] context: Context,

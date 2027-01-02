@@ -15,6 +15,7 @@ fn report(source: &str) -> Report {
         .map(|marker| Found {
             path: "a.rs".to_string(),
             marker,
+            project: None,
             github: None,
             syntax: Vec::new(),
             date: None,

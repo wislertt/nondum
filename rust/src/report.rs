@@ -19,6 +19,8 @@ pub struct Found {
     /// From the current folder, with `/`.
     pub path: String,
     pub marker: Marker,
+    /// The path of its project, as `--group-by project` shows it.
+    pub project: Option<String>,
     /// The owner's GitHub login, when the config lists it.
     pub github: Option<String>,
     /// The wrong syntax, forbidden words and missing fields.
@@ -116,10 +118,18 @@ pub fn read(paths: &[PathBuf], today: Date, flags: Levels) -> Result<Report, Str
         };
         let source = fs::read(&path).map_err(fail)?;
         report.checked += 1;
+        let project = config.project(&path).map(|(folder, inside)| {
+            // Two repos may have projects of one name.
+            if report.configs.len() > 1 {
+                relative(&folder, &here)
+            } else {
+                joined(&inside)
+            }
+        });
         for marker in parser::parse(&scan(&language, &source), &config.rules) {
-            report
-                .found
-                .push(judge(&shown, marker, &config, today, flags));
+            let mut found = judge(&shown, marker, &config, today, flags);
+            found.project.clone_from(&project);
+            report.found.push(found);
         }
     }
     report
@@ -152,11 +162,20 @@ fn relative(path: &Path, here: &Path) -> String {
     if shared == 0 {
         return path.to_string_lossy().replace('\\', "/");
     }
-    let up = std::iter::repeat_n("..".into(), here_parts.len() - shared);
-    let down = path_parts[shared..]
-        .iter()
-        .map(|part| part.as_os_str().to_string_lossy());
-    up.chain(down).collect::<Vec<_>>().join("/")
+    if shared == path_parts.len() && shared == here_parts.len() {
+        return ".".to_string();
+    }
+    let up = std::iter::repeat_n(Component::ParentDir, here_parts.len() - shared);
+    let down = path_parts[shared..].iter().copied();
+    joined(&up.chain(down).collect::<PathBuf>())
+}
+
+fn joined(path: &Path) -> String {
+    let parts: Vec<_> = path
+        .components()
+        .map(|part| part.as_os_str().to_string_lossy())
+        .collect();
+    parts.join("/")
 }
 
 fn judge(path: &str, marker: Marker, config: &Config, today: Date, flags: Levels) -> Found {
@@ -225,6 +244,7 @@ fn judge(path: &str, marker: Marker, config: &Config, today: Date, flags: Levels
     Found {
         path: path.to_string(),
         marker,
+        project: None,
         github,
         syntax,
         date,
