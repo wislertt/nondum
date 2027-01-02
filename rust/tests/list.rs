@@ -208,6 +208,68 @@ fn filters_narrow_the_list() {
     assert_eq!(count(&["--marker", "HACK"]), 1);
     assert_eq!(count(&["--marker", "HACK", "--marker", "TODO"]), 6);
     assert_eq!(count(&["--owner", "ana", "--due"]), 1);
+    assert_eq!(count(&["--no-owner"]), 3);
+    assert_eq!(count(&["--no-owner", "--owner", "bo"]), 4);
+    assert_eq!(count(&["--no-owner", "--status", "deferred"]), 1);
+}
+
+#[test]
+fn a_status_picks_what_is_shown_under_it_and_the_date_a_syntax_error_hides() {
+    let repo = Repo::new("list-status");
+    repo.file(
+        "a.rs",
+        "// TODO: unscheduled\n\
+         // TODO(2027-05-01): deferred\n\
+         // TODO(2027-02-20): ready\n\
+         // TODO(2027-01-01): overdue\n\
+         // TODO(2027-02-20) ready and wrong\n\
+         // TODO(2027-01-01) overdue and wrong\n",
+    );
+    let run = |args: &[&str]| {
+        let run = repo.run(&[&["list", "--today", TODAY], args].concat());
+        assert_eq!(run.code, 0, "{}", run.stderr);
+        run.stdout
+    };
+    let titles = |args: &[&str]| -> Vec<String> {
+        run(args)
+            .lines()
+            .filter_map(|line| line.split_once(" TODO  "))
+            .map(|(_, rest)| rest.split("  ").next().unwrap().to_string())
+            .collect()
+    };
+
+    assert_eq!(
+        titles(&["--status", "syntax-error"]),
+        ["overdue and wrong", "ready and wrong"]
+    );
+    assert_eq!(
+        titles(&["--status", "overdue"]),
+        ["overdue and wrong", "overdue"]
+    );
+    assert_eq!(titles(&["--status", "ready"]), ["ready and wrong", "ready"]);
+    assert_eq!(titles(&["--status", "unscheduled"]), ["unscheduled"]);
+    assert_eq!(titles(&["--status", "deferred"]), ["deferred"]);
+    assert_eq!(
+        titles(&["--status", "deferred", "--status", "unscheduled"]),
+        ["unscheduled", "deferred"]
+    );
+    assert_eq!(
+        run(&["--due"]),
+        run(&["--status", "overdue", "--status", "ready"])
+    );
+    assert_eq!(titles(&["--due", "--status", "deferred"]).len(), 5);
+}
+
+#[test]
+fn filters_take_no_comma_list() {
+    let repo = Repo::new("list-comma");
+    repo.file("a.rs", "// TODO(ana): a\n// HACK(bo): b\n");
+
+    assert_eq!(repo.run(&["list", "--status", "ready,overdue"]).code, 2);
+    for args in [["--owner", "ana,bo"], ["--marker", "TODO,HACK"]] {
+        let run = repo.run(&[&["list"], &args[..]].concat());
+        assert_eq!(run.stdout, "0 markers. Files checked: 1.\n", "{args:?}");
+    }
 }
 
 #[test]

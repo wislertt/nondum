@@ -3,6 +3,7 @@ use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
+use clap::ValueEnum;
 use jiff::civil::Date;
 use serde::Serialize;
 
@@ -27,7 +28,7 @@ pub struct Found {
 }
 
 /// In the order to list them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, ValueEnum)]
 pub enum Group {
     SyntaxError,
     Overdue,

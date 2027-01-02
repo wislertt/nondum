@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::builder::styling::{AnsiColor, Styles};
-use clap::{ArgAction, Args, CommandFactory, Parser, Subcommand, ValueEnum};
+use clap::{Args, CommandFactory, Parser, Subcommand, ValueEnum};
 use jiff::ZonedDateTime;
 use jiff::civil::Date;
 use terminal_size::{Width, terminal_size_of};
@@ -14,10 +14,12 @@ mod output;
 mod parser;
 mod report;
 mod scanner;
+mod view;
 
 use config::{DEFAULT_OVERDUE, DEFAULT_READY, DEFAULT_SYNTAX, DEFAULT_UNSCHEDULED, Level, Levels};
 use output::{Colour, GroupBy, Layout, Look};
 use report::{Found, Group, Problem, Report};
+use view::View;
 
 const DEFAULT_WIDTH: usize = 80;
 
@@ -60,21 +62,11 @@ enum Command {
         ready: Option<Level>,
         #[arg(long, value_enum, requires = "check", help = level_help("a due date that is over, with --check", DEFAULT_OVERDUE))]
         overdue: Option<Level>,
-        /// Only this marker word; may be given more than once.
-        #[arg(long)]
-        marker: Vec<String>,
-        /// Only this owner; may be given more than once.
-        #[arg(long)]
-        owner: Vec<String>,
-        /// Only overdue and ready markers.
+        #[command(flatten)]
+        typed: View,
+        /// Short for --status overdue --status ready.
         #[arg(long)]
         due: bool,
-        /// Show the body of each marker; only in the text format.
-        #[arg(long)]
-        body: bool,
-        /// Put the markers under headings, as in `owner,marker`; only in the text format.
-        #[arg(long, value_enum, value_delimiter = ',', action = ArgAction::Set)]
-        group_by: Vec<GroupBy>,
     },
 }
 
@@ -197,13 +189,16 @@ fn run(command: Command) -> Result<(String, ExitCode), String> {
             unscheduled,
             ready,
             overdue,
-            marker,
-            owner,
+            mut typed,
             due,
-            body,
-            group_by,
         } => {
-            let text_only = [("--body", body), ("--group-by", !group_by.is_empty())];
+            if due {
+                typed.status.extend([Group::Overdue, Group::Ready]);
+            }
+            let text_only = [
+                ("--body", typed.body),
+                ("--group-by", !typed.group_by.is_empty()),
+            ];
             if !matches!(format, ListFormat::Text)
                 && let Some((flag, _)) = text_only.iter().find(|(_, given)| *given)
             {
@@ -213,9 +208,8 @@ fn run(command: Command) -> Result<(String, ExitCode), String> {
                     name.get_name()
                 ));
             }
-            let repeated = (1..group_by.len()).find(|at| group_by[..*at].contains(&group_by[*at]));
-            if let Some(by) = repeated.and_then(|at| group_by[at].to_possible_value()) {
-                return Err(format!("--group-by names `{}` twice", by.get_name()));
+            if let Some(name) = typed.repeated_grouping() {
+                return Err(format!("--group-by names `{name}` twice"));
             }
             let flags = Levels {
                 unscheduled,
@@ -227,19 +221,7 @@ fn run(command: Command) -> Result<(String, ExitCode), String> {
             let mut found: Vec<&Found> = report
                 .found
                 .iter()
-                .filter(|one| marker.is_empty() || marker.contains(&one.marker.word))
-                .filter(|one| {
-                    owner.is_empty()
-                        || one
-                            .marker
-                            .owner
-                            .as_ref()
-                            .is_some_and(|name| owner.contains(name))
-                })
-                .filter(|one| {
-                    let group = Group::by_date(&one.marker, report.today);
-                    !due || matches!(group, Group::Overdue | Group::Ready)
-                })
+                .filter(|one| typed.keeps(one, report.today))
                 .collect();
             // The JSON and the issue of a check go by path and line.
             if !check || matches!(format, ListFormat::Text) {
@@ -256,7 +238,7 @@ fn run(command: Command) -> Result<(String, ExitCode), String> {
             let output = match format {
                 ListFormat::Text => {
                     let look = if check { Look::Check } else { Look::List };
-                    text(&report, &found, look, group_by, body)
+                    text(&report, &found, look, typed.group_by, typed.body)
                 }
                 ListFormat::Json => output::json(report.today, &found, &problems),
                 ListFormat::Github => output::github(report.today, &found),
