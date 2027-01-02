@@ -155,7 +155,7 @@ fn judge(path: &str, marker: Marker, config: &Config, today: Date, flags: Levels
         bad_date,
     };
     let word = &marker.word;
-    let forbidden = config.forbidden.contains(word);
+    let forbidden = config.rules.get(word).is_some_and(|rule| rule.forbidden);
     let is_bad_date = |error: &SyntaxError| matches!(error, SyntaxError::BadDate(_));
     // A forbidden word has to go, so its syntax and fields are not judged.
     let messages = if forbidden {

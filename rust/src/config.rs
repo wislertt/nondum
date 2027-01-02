@@ -6,7 +6,7 @@ use clap::ValueEnum;
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use serde::{Deserialize, Serialize};
 
-use crate::parser::{DueRule, Rules, is_owner_name};
+use crate::parser::{Rule, Rules, is_owner_name};
 use crate::scanner::Language;
 
 const FILE_NAME: &str = "nondum.toml";
@@ -67,7 +67,6 @@ pub enum Field {
 pub struct Config {
     /// The words the parser looks for: the markers and the forbidden words.
     pub rules: Rules,
-    pub forbidden: BTreeSet<String>,
     pub require: BTreeMap<String, Vec<Field>>,
     /// Owner to GitHub login.
     pub github: BTreeMap<String, String>,
@@ -183,25 +182,29 @@ impl Config {
             return Err(format!("`{word}` is both a marker and forbidden"));
         }
         let top = written.due_days.unwrap_or(DueDays::Days(DEFAULT_DUE_DAYS));
-        let due_rule = |own: Option<DueDays>| {
+        let rule = |own: Option<DueDays>, forbidden: bool| {
             let from_defer = matches!(own.unwrap_or(top), DueDays::Days(_));
             let days = match (own, top) {
                 (Some(DueDays::Days(days)), _) | (_, DueDays::Days(days)) => days,
                 _ => DEFAULT_DUE_DAYS,
             };
-            DueRule { days, from_defer }
+            Rule {
+                days,
+                from_defer,
+                forbidden,
+            }
         };
         let mut rules = Rules::new();
         let mut require = BTreeMap::new();
         let mut marker_levels = BTreeMap::new();
         for (word, marker) in markers {
-            rules.insert(word.clone(), due_rule(marker.due_days));
+            rules.insert(word.clone(), rule(marker.due_days, false));
             let fields = marker.require.unwrap_or_else(|| written.require.clone());
             require.insert(word.clone(), fields);
             marker_levels.insert(word, marker.levels);
         }
-        for word in &written.forbidden {
-            rules.insert(word.clone(), due_rule(None));
+        for word in written.forbidden {
+            rules.insert(word, rule(None, true));
         }
         let mut github = BTreeMap::new();
         for (owner, entry) in written.owners {
@@ -243,7 +246,6 @@ impl Config {
             .map_err(|error| format!("exclude: {error}"))?;
         Ok(Self {
             rules,
-            forbidden: written.forbidden,
             require,
             github,
             languages,

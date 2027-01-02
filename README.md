@@ -49,7 +49,7 @@ body line
 - With only `due=`, the warning starts 14 days before it.
 - The body is the comment lines directly below at the same indent, up to code, an empty line, an empty comment line or another marker. A comment after code has no body.
 
-`todo: x` and "see the TODO list" are ordinary text. `TODO fix this`, without the colon, is a syntax error.
+`todo x` and "see the TODO list" are ordinary text. `TODO fix this`, without the colon, is a syntax error. So is `todo: x`: a marker word in the wrong case counts when `:` or `(` comes right after it.
 
 ## Commands
 
