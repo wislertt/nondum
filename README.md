@@ -6,14 +6,23 @@
 [![codecov](https://codecov.io/gh/wislertt/nondum/graph/badge.svg)](https://codecov.io/gh/wislertt/nondum)
 [![crates.io](https://img.shields.io/crates/v/nondum?color=green)](https://crates.io/crates/nondum)
 [![pypi](https://img.shields.io/pypi/v/nondum.svg?color=blue)](https://pypi.org/project/nondum/)
-[![npm](https://img.shields.io/npm/v/nondum?color=red)](https://www.npmjs.com/package/nondum)
+[![npm](https://img.shields.io/npm/v/nondum?color=green)](https://www.npmjs.com/package/nondum)
 [![status](https://img.shields.io/pypi/status/nondum)](https://pypi.org/project/nondum/)
 [![license](https://img.shields.io/pypi/l/nondum)](https://pypi.org/project/nondum/)
 [![downloads](https://static.pepy.tech/personalized-badge/nondum?period=total&units=international_system&left_color=grey&right_color=blue&left_text=pypi%20downloads)](https://pepy.tech/projects/nondum)
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://cdn.jsdelivr.net/gh/wislertt/nondum@main/docs/site/img/brand/nondum-wordmark-dark.svg">
+    <img src="https://cdn.jsdelivr.net/gh/wislertt/nondum@main/docs/site/img/brand/nondum-wordmark.svg" width="300" alt="nondum logo">
+  </picture>
+</p>
+
 # nondum
 
-Latin for "not yet". A small command-line tool that checks and lists the `TODO` comments of any repository, and brings one back on the day it matters. It only reads files.
+A TODO tracker. Get things done at the right time. Nothing gets forgotten.
+
+nondum is Latin for "not yet": a command-line tool that checks and lists comment markers such as `TODO` in any repository, and it only reads files.
 
 ```text
 TODO(ana, 2027-01-15, due=2027-01-31): drop the old flag
@@ -450,3 +459,5 @@ A flag wins over a marker's own level, which wins over `[levels]`. An unknown ke
 ## License
 
 [Apache-2.0](LICENSE)
+
+The wordmark in `docs/site/img/brand/` uses outlined paths from [Outfit](https://fonts.google.com/specimen/Outfit), licensed under the [SIL Open Font License 1.1](https://openfontlicense.org/open-font-license-official-text/).

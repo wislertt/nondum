@@ -19,7 +19,7 @@ dev = [
 
 [tool.deptry]
 known_first_party = ["scripts"]
-extend_exclude = ["bakefile.py", "python", "scripts/bakefile/mixins"]
+extend_exclude = ["bakefile.py", "python", "scripts/bakefile/mixins", "scripts/branding"]
 
 [tool.deptry.package_module_name_map]
 bakefile = ["bake", "bakelib"]
@@ -43,6 +43,9 @@ select = [
   "SIM", # flake8-simplify
   "UP" # pyupgrade
 ]
+
+[tool.ty.src]
+exclude = ["scripts/branding"]
 
 [tool.uv]
 exclude-newer = "1 day"

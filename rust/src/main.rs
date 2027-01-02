@@ -34,7 +34,7 @@ const HELP_STYLES: Styles = Styles::styled()
     .literal(AnsiColor::Cyan.on_default().bold())
     .placeholder(AnsiColor::Cyan.on_default());
 
-/// Check and list TODO-style comment markers, with owners and dates.
+/// A TODO tracker. Get things done at the right time. Nothing gets forgotten.
 #[derive(Parser)]
 #[command(version, about, styles = HELP_STYLES)]
 struct Cli {

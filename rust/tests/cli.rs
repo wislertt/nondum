@@ -19,6 +19,16 @@ fn version_flag_prints_name_and_version() {
 }
 
 #[test]
+fn help_opens_with_the_package_description() {
+    let run = Repo::new("help-opening").run(&["--help"]);
+
+    assert_eq!(
+        run.stdout.lines().next(),
+        Some(env!("CARGO_PKG_DESCRIPTION"))
+    );
+}
+
+#[test]
 fn help_is_plain_in_a_pipe() {
     let repo = Repo::new("help-plain");
 
