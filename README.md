@@ -1,3 +1,10 @@
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/wislertt/nondum/main/assets/logo/wordmark-dark.svg">
+    <img src="https://raw.githubusercontent.com/wislertt/nondum/main/assets/logo/wordmark.svg" alt="nondum" height="80">
+  </picture>
+</h1>
+
 [![tests](https://img.shields.io/github/actions/workflow/status/wislertt/nondum/cd.yml?branch=main&label=tests&logo=github)](https://github.com/wislertt/nondum/actions/workflows/cd.yml)
 [![release](https://img.shields.io/github/actions/workflow/status/wislertt/nondum/cd.yml?branch=main&label=release&logo=github)](https://github.com/wislertt/nondum/actions/workflows/cd.yml)
 [![quality-gate-status](https://sonarcloud.io/api/project_badges/measure?project=wislertt_nondum&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=wislertt_nondum)
@@ -10,8 +17,6 @@
 [![status](https://img.shields.io/pypi/status/nondum)](https://pypi.org/project/nondum/)
 [![license](https://img.shields.io/pypi/l/nondum)](https://pypi.org/project/nondum/)
 [![downloads](https://static.pepy.tech/personalized-badge/nondum?period=total&units=international_system&left_color=grey&right_color=blue&left_text=pypi%20downloads)](https://pepy.tech/projects/nondum)
-
-# nondum
 
 Latin for "not yet". A small command-line tool that checks and lists the `TODO` comments of any repository, and brings one back on the day it matters. It only reads files.
 
