@@ -123,7 +123,7 @@ fn valid_syntax(
 #[case("todo - x")]
 #[case("todos: x")]
 #[case("tood: x")]
-#[case("xxx: a forbidden word in lower case")]
+#[case("xxx a forbidden word in lower case")]
 #[case("see the TODO list")]
 #[case("TODOS: x")]
 #[case("TODO_LIST: x")]

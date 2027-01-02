@@ -70,7 +70,6 @@ pub enum Field {
 pub struct Config {
     /// The words the parser looks for: the markers and the forbidden words.
     pub rules: Rules,
-    /// The same words in the order of the file, the forbidden ones last.
     pub words: Vec<String>,
     pub require: BTreeMap<String, Vec<Field>>,
     /// Owner to GitHub login.
@@ -80,7 +79,6 @@ pub struct Config {
     /// Only what a marker sets itself.
     marker_levels: BTreeMap<String, Levels>,
     projects: Projects,
-    /// In the order of the file.
     views: Vec<(String, View)>,
     default_view: Option<String>,
     root: PathBuf,
@@ -297,7 +295,6 @@ impl Config {
         Ok(config)
     }
 
-    /// The view and its name.
     pub fn view(&self, name: &str) -> Result<(String, View), String> {
         if let Some(found) = self.views.iter().find(|(one, _)| one == name) {
             return Ok(found.clone());
@@ -320,7 +317,6 @@ impl Config {
         flags.or(own).or(self.levels)
     }
 
-    /// The folder of the project `path` is in, and that folder from the config's own.
     pub fn project(&self, path: &Path) -> Option<(PathBuf, PathBuf)> {
         let inside = self.projects.of(path.strip_prefix(&self.root).ok()?)?;
         Some((self.root.join(&inside), inside))
@@ -344,7 +340,9 @@ fn toml_error(error: &toml::de::Error) -> String {
     let removed = error.message().starts_with("unknown field `due`")
         && error.message().contains("`due_days`");
     if removed {
-        format!("{error}write `due_days = false` for no automatic due date")
+        format!(
+            "{error}write `due_days = false` in place of `due = false`, and delete `due = true`"
+        )
     } else {
         error.to_string()
     }

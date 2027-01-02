@@ -40,7 +40,6 @@ fn list(repo: &Repo, args: &[&str]) -> String {
     run.stdout
 }
 
-/// The titles in a list, sorted.
 fn titles(text: &str) -> Vec<&str> {
     let mut titles: Vec<&str> = ["late", "ready", "loose", "later", "wrong"]
         .into_iter()

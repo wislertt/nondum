@@ -1,7 +1,6 @@
 use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
 
-/// The folders of a monorepo's projects, each as its folder names; `*` is any one.
 #[derive(Default)]
 pub struct Projects(Vec<Vec<String>>);
 
@@ -31,7 +30,6 @@ impl Projects {
             .map(Self)
     }
 
-    /// The deepest project folder that `file` is in; both from the folder of the config.
     pub fn of(&self, file: &Path) -> Option<PathBuf> {
         let folders: Vec<&OsStr> = file
             .parent()?

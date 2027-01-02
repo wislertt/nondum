@@ -223,7 +223,9 @@ fn a_status_picks_what_is_shown_under_it_and_the_date_a_syntax_error_hides() {
          // TODO(2027-02-20): ready\n\
          // TODO(2027-01-01): overdue\n\
          // TODO(2027-02-20) ready and wrong\n\
-         // TODO(2027-01-01) overdue and wrong\n",
+         // TODO(2027-01-01) overdue and wrong\n\
+         // TODO unscheduled and wrong\n\
+         // TODO(ana, 2099-01-01, owner=bo): deferred and wrong\n",
     );
     let run = |args: &[&str]| {
         let run = repo.run(&[&["list", "--today", TODAY], args].concat());
@@ -240,7 +242,12 @@ fn a_status_picks_what_is_shown_under_it_and_the_date_a_syntax_error_hides() {
 
     assert_eq!(
         titles(&["--status", "syntax-error"]),
-        ["overdue and wrong", "ready and wrong"]
+        [
+            "unscheduled and wrong",
+            "overdue and wrong",
+            "ready and wrong",
+            "deferred and wrong"
+        ]
     );
     assert_eq!(
         titles(&["--status", "overdue"]),
@@ -414,7 +421,6 @@ fn groups_by_marker_leave_the_word_out_and_start_with_todo() {
     );
 }
 
-/// The headings of a list with groups: each is the line above an empty one.
 fn headings(repo: &Repo, args: &[&str]) -> Vec<String> {
     let run = repo.run(&[&["list", "--today", TODAY], args].concat());
     assert_eq!(run.code, 0, "{}", run.stderr);

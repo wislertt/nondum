@@ -90,7 +90,6 @@ impl GroupBy {
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
 enum Key<'a> {
     State(Group),
-    /// Its place among the words of the config.
     Word(usize, &'a str),
     Name(&'a str),
     Missing(&'static str),
@@ -120,7 +119,6 @@ pub enum Look {
 
 pub struct Layout {
     pub look: Look,
-    /// The outer one first.
     pub group_by: Vec<GroupBy>,
     pub body: bool,
     pub width: usize,
@@ -255,7 +253,6 @@ fn level_count(level: Level, count: usize) -> String {
     }
 }
 
-// As `verdict`, with the states inside their level and no zeros.
 fn check_counts(rows: &[Row], colour: Colour) -> String {
     let mut parts = Vec::new();
     for level in [Level::Error, Level::Warn, Level::Info] {

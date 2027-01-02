@@ -70,6 +70,35 @@ require = ["defer", "link"]
 }
 
 #[test]
+fn a_forbidden_word_in_the_wrong_case_is_still_forbidden() {
+    let repo = Repo::new("config-forbidden-case");
+    repo.file("nondum.toml", "forbidden = [\"FIXME\"]\n").file(
+        "a.rs",
+        "// fixme: lower\n// Fixme(ana): mixed\n// fixme in prose\n",
+    );
+
+    let run = repo.run(&["lint", "--format", "json"]);
+
+    let json: serde_json::Value = serde_json::from_str(&run.stdout).expect(&run.stderr);
+    let problems: Vec<_> = json["problems"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|one| {
+            (
+                one["line"].as_u64().unwrap(),
+                one["message"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        problems,
+        [(1, "FIXME: forbidden word"), (2, "FIXME: forbidden word")]
+    );
+    assert_eq!(run.code, 1);
+}
+
+#[test]
 fn a_forbidden_default_word_needs_no_markers_table() {
     let repo = Repo::new("config-forbid-default");
     repo.file("nondum.toml", "forbidden = [\"XXX\"]\n")
@@ -275,6 +304,7 @@ fn a_github_login_may_hold_an_underscore() {
 #[case("[markers.TODO]\nsoon = true", "soon")]
 #[case("[markers.TODO]\ndue = false", "`due_days = false`")]
 #[case("due = false", "`due_days = false`")]
+#[case("[markers.TODO]\ndue = true", "delete `due = true`")]
 #[case("due_days = true", "a number of days, or `false`")]
 #[case("[markers.TODO]\ndue_days = -1", "a number of days, or `false`")]
 #[case("[markers.TODO]\ndue_days = \"3\"", "a number of days, or `false`")]

@@ -9,7 +9,6 @@ use crate::config::{self, Config};
 
 pub struct Collected {
     pub files: BTreeMap<PathBuf, Arc<Config>>,
-    /// Each once, in the order of the paths.
     pub configs: Vec<Arc<Config>>,
 }
 

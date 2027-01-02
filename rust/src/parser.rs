@@ -204,7 +204,6 @@ fn trim_link(mut link: &str) -> &str {
     }
 }
 
-/// The word as written, then the marker word it stands for.
 fn marker_word<'a>(text: &'a str, rules: &'a Rules) -> Option<(&'a str, &'a str, Rule)> {
     let end = text
         .find(|c: char| !(c.is_alphanumeric() || c == '_'))
@@ -213,9 +212,7 @@ fn marker_word<'a>(text: &'a str, rules: &'a Rules) -> Option<(&'a str, &'a str,
     let found = rules.get_key_value(written).or_else(|| {
         // Prose seldom has `:` or `(` right after the word.
         text[end..].starts_with([':', '(']).then_some(())?;
-        rules
-            .get_key_value(&written.to_ascii_uppercase())
-            .filter(|(_, rule)| !rule.forbidden)
+        rules.get_key_value(&written.to_ascii_uppercase())
     });
     found.map(|(word, rule)| (written, word.as_str(), *rule))
 }

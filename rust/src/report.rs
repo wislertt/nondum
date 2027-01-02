@@ -19,7 +19,6 @@ pub struct Found {
     /// From the current folder, with `/`.
     pub path: String,
     pub marker: Marker,
-    /// The path of its project, as `--group-by project` shows it.
     pub project: Option<String>,
     /// The owner's GitHub login, when the config lists it.
     pub github: Option<String>,
@@ -92,7 +91,6 @@ pub struct Report {
     pub today: Date,
     /// In order of path and line.
     pub found: Vec<Found>,
-    /// Each `nondum.toml` of the run, in the order of the paths.
     pub configs: Vec<Arc<Config>>,
     pub checked: usize,
     pub unknown: usize,

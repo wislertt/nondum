@@ -6,7 +6,6 @@ use crate::output::GroupBy;
 use crate::parser::is_owner_name;
 use crate::report::{Found, Group};
 
-/// The markers a list shows, and how: typed as flags, or named in the config.
 #[derive(Args, Clone, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct View {
@@ -31,7 +30,6 @@ pub struct View {
 }
 
 impl View {
-    /// What is wrong in a view of a config with these marker words.
     pub fn mistake(&self, words: &[String]) -> Option<String> {
         if let Some(name) = self.repeated_grouping() {
             return Some(format!("group_by names `{name}` twice"));
@@ -46,7 +44,6 @@ impl View {
         Some(format!("`{owner}` is not an owner name"))
     }
 
-    /// What is left of this view once the typed flags have replaced their keys.
     pub fn without(mut self, typed: &Self) -> Self {
         if !typed.status.is_empty() {
             self.status.clear();
@@ -67,8 +64,10 @@ impl View {
     pub fn keeps(&self, one: &Found, today: Date) -> bool {
         let marker = &one.marker;
         // A syntax error must not hide a date that came.
-        let statuses = [Group::of(one, today), Group::by_date(marker, today)];
-        let status = self.status.is_empty() || statuses.iter().any(|one| self.status.contains(one));
+        let hidden = Some(Group::by_date(marker, today))
+            .filter(|group| matches!(group, Group::Overdue | Group::Ready));
+        let mut statuses = hidden.into_iter().chain([Group::of(one, today)]);
+        let status = self.status.is_empty() || statuses.any(|one| self.status.contains(&one));
         let word = self.marker.is_empty() || self.marker.contains(&marker.word);
         let owner = match &marker.owner {
             Some(owner) => self.owner.contains(owner),
@@ -78,7 +77,6 @@ impl View {
         status && word && (any_owner || owner)
     }
 
-    /// The name of a grouping that is there twice.
     pub fn repeated_grouping(&self) -> Option<String> {
         let by = &self.group_by;
         let at = (1..by.len()).find(|at| by[..*at].contains(&by[*at]))?;
