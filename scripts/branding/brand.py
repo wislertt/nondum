@@ -41,10 +41,7 @@ CLOCK = 122
 GAPS = (13, 13, 13, 23, 23)
 PAD = 8
 
-TAGLINE = (
-    "A small command-line tool that checks and lists the TODO comments",
-    "of any repository, and brings one back on the day it matters.",
-)
+TAGLINE = "A TODO tracker. Get things done at the right time."
 TAG_FONT = ("Inter.ttf", 500)
 
 

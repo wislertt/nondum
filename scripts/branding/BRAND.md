@@ -60,7 +60,21 @@ There is no file with the mark beside the wordmark. The clock already stands as 
 
 ## Tagline
 
-The OG card carries the second sentence of the root `README.md`: "A small command-line tool that checks and lists the `TODO` comments of any repository, and brings one back on the day it matters." When that sentence changes, change `TAGLINE` in `brand.py`.
+Two versions, one voice. Locked 2027-01-02. Never paraphrase, never add a third.
+
+**Card** (OG card, alt text of the docs hero images, anywhere the logo appears):
+
+```
+A TODO tracker. Get things done at the right time.
+```
+
+**Metadata** (crate, PyPI and npm descriptions, the first line of `--help`, the opening of `README.md`, the docs description, GitHub About):
+
+```
+A TODO tracker. Get things done at the right time. Nothing gets forgotten.
+```
+
+Neither version says "your code": nondum is not only about code. `brand.py` holds the card version as `TAGLINE`.
 
 ## Don't
 

@@ -1,7 +1,7 @@
 {
     "name": "nondum",
     "version": "0.0.0",
-    "description": "Check and list TODO-style comment markers, with owners and dates.",
+    "description": "A TODO tracker. Get things done at the right time. Nothing gets forgotten.",
     "keywords": [
         "cli",
         "comments",
