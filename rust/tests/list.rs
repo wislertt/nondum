@@ -53,7 +53,7 @@ fn days_read_well_at_zero_and_one_and_without_a_due_date() {
     let repo = Repo::new("list-days");
     repo.file(
         "nondum.toml",
-        "[markers.TODO]\n[markers.SOMEDAY]\ndue = false\n",
+        "[markers.TODO]\n[markers.SOMEDAY]\ndue_days = false\n",
     )
     .file(
         "a.rs",

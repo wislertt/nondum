@@ -95,7 +95,7 @@ fn a_marker_sets_its_own_due_date() {
     let repo = Repo::new("config-due");
     repo.file(
         "nondum.toml",
-        "due_days = 3\n[markers.TODO]\n[markers.SOMEDAY]\ndue = false\n[markers.WAITING]\ndue_days = 90\n",
+        "due_days = 3\n[markers.TODO]\n[markers.SOMEDAY]\ndue_days = false\n[markers.WAITING]\ndue_days = 90\n",
     )
     .file(
         "a.rs",
@@ -118,6 +118,39 @@ fn a_marker_sets_its_own_due_date() {
             serde_json::Value::Null,
             serde_json::json!("2027-04-01")
         ]
+    );
+}
+
+#[test]
+fn without_due_days_a_written_due_date_still_warns_before_it() {
+    let repo = Repo::new("config-due-off");
+    let code = "// TODO(2027-01-01): a\n// TODO(due=2027-03-10): b\n// NOTE(due=2027-03-10): c\n";
+    let states = |config: &str| -> Vec<String> {
+        repo.file("nondum.toml", config).file("a.rs", code);
+        let run = repo.run(&["list", "--today", TODAY]);
+        assert_eq!(run.code, 0, "{config}: {}", run.stderr);
+        let mut lines: Vec<String> = run
+            .stdout
+            .lines()
+            .filter(|line| line.starts_with(['●', '○']))
+            .map(|line| {
+                line.split_whitespace()
+                    .skip(2)
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .collect();
+        lines.sort();
+        lines
+    };
+
+    assert_eq!(
+        states("due_days = false\n[markers.TODO]\n[markers.NOTE]\ndue_days = 5\n"),
+        ["a ready for 59 days", "b 9 days left", "c in 4 days"]
+    );
+    assert_eq!(
+        states("due_days = 3\n[markers.TODO]\ndue_days = false\n[markers.NOTE]\n"),
+        ["a ready for 59 days", "b in 6 days", "c in 6 days"]
     );
 }
 
@@ -240,6 +273,11 @@ fn a_github_login_may_hold_an_underscore() {
 #[case("[levels]\nlate = \"warn\"", "late")]
 #[case("[levels]\noverdue = \"loud\"", "loud")]
 #[case("[markers.TODO]\nsoon = true", "soon")]
+#[case("[markers.TODO]\ndue = false", "`due_days = false`")]
+#[case("due = false", "`due_days = false`")]
+#[case("due_days = true", "a number of days, or `false`")]
+#[case("[markers.TODO]\ndue_days = -1", "a number of days, or `false`")]
+#[case("[markers.TODO]\ndue_days = \"3\"", "a number of days, or `false`")]
 #[case("[owners]\nana = { github = \"ana\", slack = \"ana\" }", "slack")]
 #[case("[owners]\nana = { github = \"a b\" }", "not a GitHub login")]
 #[case(

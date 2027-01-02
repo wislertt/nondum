@@ -21,7 +21,7 @@ fn each_marker_shows_its_level_and_syntax_message_then_the_totals() {
     let repo = Repo::new("check-shape");
     repo.file(
         "nondum.toml",
-        "[markers.TODO]\n[markers.SOMEDAY]\ndue = false\n",
+        "[markers.TODO]\n[markers.SOMEDAY]\ndue_days = false\n",
     )
     .file(
         "src/app.py",

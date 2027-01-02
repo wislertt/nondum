@@ -84,7 +84,7 @@ pub struct Config {
 struct Written {
     forbidden: BTreeSet<String>,
     exclude: Vec<String>,
-    due_days: Option<u32>,
+    due_days: Option<DueDays>,
     levels: Levels,
     markers: Option<BTreeMap<String, WrittenMarker>>,
     owners: BTreeMap<String, Owner>,
@@ -95,10 +95,29 @@ struct Written {
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 struct WrittenMarker {
-    due: Option<bool>,
-    due_days: Option<u32>,
+    due_days: Option<DueDays>,
     require: Option<Vec<Field>>,
     levels: Levels,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(try_from = "toml::Value")]
+enum DueDays {
+    Days(u32),
+    Off,
+}
+
+impl TryFrom<toml::Value> for DueDays {
+    type Error = &'static str;
+
+    fn try_from(value: toml::Value) -> Result<Self, Self::Error> {
+        let days = value.as_integer().and_then(|days| days.try_into().ok());
+        match (days, value.as_bool()) {
+            (Some(days), _) => Ok(Self::Days(days)),
+            (None, Some(false)) => Ok(Self::Off),
+            _ => Err("`due_days` is a number of days, or `false` for no automatic due date"),
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -140,7 +159,7 @@ impl Config {
         };
         let fail = |error: String| format!("{}: {error}", file.display());
         let text = fs::read_to_string(file).map_err(|error| fail(error.to_string()))?;
-        let written = toml::from_str(&text).map_err(|error| fail(error.to_string()))?;
+        let written = toml::from_str(&text).map_err(|error| fail(toml_error(&error)))?;
         let root = file.parent().unwrap_or(Path::new(""));
         Self::build(written, root).map_err(fail)
     }
@@ -163,26 +182,26 @@ impl Config {
         if let Some(word) = written.forbidden.iter().find(|w| markers.contains_key(*w)) {
             return Err(format!("`{word}` is both a marker and forbidden"));
         }
-        let due_days = written.due_days.unwrap_or(DEFAULT_DUE_DAYS);
+        let top = written.due_days.unwrap_or(DueDays::Days(DEFAULT_DUE_DAYS));
+        let due_rule = |own: Option<DueDays>| {
+            let from_defer = matches!(own.unwrap_or(top), DueDays::Days(_));
+            let days = match (own, top) {
+                (Some(DueDays::Days(days)), _) | (_, DueDays::Days(days)) => days,
+                _ => DEFAULT_DUE_DAYS,
+            };
+            DueRule { days, from_defer }
+        };
         let mut rules = Rules::new();
         let mut require = BTreeMap::new();
         let mut marker_levels = BTreeMap::new();
         for (word, marker) in markers {
-            let rule = DueRule {
-                days: marker.due_days.unwrap_or(due_days),
-                from_defer: marker.due.unwrap_or(true),
-            };
-            rules.insert(word.clone(), rule);
+            rules.insert(word.clone(), due_rule(marker.due_days));
             let fields = marker.require.unwrap_or_else(|| written.require.clone());
             require.insert(word.clone(), fields);
             marker_levels.insert(word, marker.levels);
         }
         for word in &written.forbidden {
-            let rule = DueRule {
-                days: due_days,
-                from_defer: true,
-            };
-            rules.insert(word.clone(), rule);
+            rules.insert(word.clone(), due_rule(None));
         }
         let mut github = BTreeMap::new();
         for (owner, entry) in written.owners {
@@ -252,6 +271,16 @@ impl Config {
                     .matched_path_or_any_parents(inside, is_folder)
                     .is_ignore()
         })
+    }
+}
+
+fn toml_error(error: &toml::de::Error) -> String {
+    let removed = error.message().starts_with("unknown field `due`")
+        && error.message().contains("`due_days`");
+    if removed {
+        format!("{error}write `due_days = false` for no automatic due date")
+    } else {
+        error.to_string()
     }
 }
 
