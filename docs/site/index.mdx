@@ -1,0 +1,87 @@
+---
+title: Check and list TODO comments with owners and dates
+sidebarTitle: nondum
+description: A TODO tracker. Get things done at the right time. Nothing gets forgotten.
+---
+
+<img
+    src="/img/brand/og-card-light.png"
+    className="sd-hero sd-hero-light"
+    alt="nondum: A TODO tracker. Get things done at the right time."
+    loading="eager"
+    fetchpriority="high"
+    decoding="sync"
+    noZoom
+/>
+
+<img
+    src="/img/brand/og-card-dark.png"
+    className="sd-hero sd-hero-dark"
+    alt="nondum: A TODO tracker. Get things done at the right time."
+    loading="eager"
+    fetchpriority="high"
+    decoding="sync"
+    noZoom
+/>
+
+<div className="not-prose sd-badges">
+    <a href="https://github.com/wislertt/nondum/actions/workflows/cd.yml">
+        <img
+            src="https://img.shields.io/github/actions/workflow/status/wislertt/nondum/cd.yml?branch=main&label=tests&logo=github"
+            alt="tests"
+            noZoom
+        />
+    </a>
+    <a href="https://codecov.io/gh/wislertt/nondum">
+        <img src="https://codecov.io/gh/wislertt/nondum/graph/badge.svg" alt="codecov" noZoom />
+    </a>
+    <a href="https://crates.io/crates/nondum">
+        <img src="https://img.shields.io/crates/v/nondum?color=green" alt="crates.io" noZoom />
+    </a>
+    <a href="https://pypi.org/project/nondum/">
+        <img src="https://img.shields.io/pypi/v/nondum.svg?color=blue" alt="pypi" noZoom />
+    </a>
+    <a href="https://www.npmjs.com/package/nondum">
+        <img src="https://img.shields.io/npm/v/nondum?color=green" alt="npm" noZoom />
+    </a>
+    <a href="https://pypi.org/project/nondum/">
+        <img src="https://img.shields.io/pypi/l/nondum" alt="license" noZoom />
+    </a>
+</div>
+
+nondum is Latin for "not yet". You write an owner and a date in a `TODO` comment, and nondum says when that date has come. It only reads files.
+
+## A taste
+
+A comment in `src/app.rs`:
+
+```rust
+// TODO(ana, 2027-01-01): drop the old flag
+// Nobody reads it now.
+```
+
+Two months later:
+
+```console
+$ nondum list --today 2027-03-01 --marker TODO --owner ana
+● TODO  drop the old flag                                           45 days late
+  ana · src/app.rs:1
+
+1 marker: 1 overdue. Files checked: 3.
+```
+
+## What it does
+
+- **Lists every marker.** Overdue ones come first, after those with a syntax error. Filter and group them, or save both as a [view](/usage/views).
+- **Checks them in CI.** [`nondum lint`](/usage/check) finds wrong syntax, and `nondum list --check` also fails on an overdue marker.
+- **Reminds you with a GitHub issue.** A [reusable workflow](/usage/github-issue) keeps one issue with the markers that are ready or overdue.
+- **Reads many languages.** Rust, Python, TypeScript, shell, YAML, SQL and [others](/usage/files) are built in, and the config adds your own.
+
+<CardGroup cols={2}>
+    <Card title="Installation" icon="download" href="/getting-started/installation">
+        Install from PyPI, npm, crates.io or a GitHub release.
+    </Card>
+    <Card title="Quickstart" icon="rocket" href="/getting-started/quickstart">
+        Write markers in a small folder, then list and check them.
+    </Card>
+</CardGroup>

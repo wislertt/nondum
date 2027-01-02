@@ -36,3 +36,4 @@ Work is tracked as markdown files under `.tracker/`, committed to git. Read `doc
 - Run the program from source: `cargo run -- --version`.
 - `bake test` runs every test of the crate, of the npm package (`nodejs/`) and of the release tooling (`tests/`), as CI does. It writes coverage to `coverage/cobertura.xml` and `nodejs/coverage/lcov.info`, which CI uploads to Codecov and SonarQube Cloud.
 - Read `docs/reference/npm.md` before changing `nodejs/` or how npm gets its packages.
+- User docs are in the root `README.md` and in `docs/site/`. A change to how nondum is used goes in both until the site is live. Read `docs/site/README.md` before changing a page.

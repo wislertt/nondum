@@ -1,0 +1,119 @@
+---
+title: Quickstart
+description: Write TODO markers with owners and dates in a small folder, then list them, check their syntax and check their dates.
+---
+
+The examples on this site all run on the folder you make here.
+
+## Make the folder
+
+Create `src/app.rs`:
+
+```rust
+// TODO(ana, 2027-01-01): drop the old flag
+// Nobody reads it now.
+
+// WAITING(2027-02-25): the upstream fix
+// https://example.com/issues/7
+
+// SOMEDAY: a faster parser
+```
+
+Create `src/setup.py`. Its first marker has a mistake:
+
+```python
+# TODO remove this
+# TODO(2027-04-01): bump the version
+```
+
+Create `nondum.toml` beside `src/`:
+
+```toml
+exclude = ["vendor/"]
+
+[owners]
+ana = { github = "ana-example" }
+
+[markers.TODO]
+[markers.WAITING]
+require = ["defer", "link"]
+[markers.SOMEDAY]
+due_days = false
+
+[views.daily]
+status = ["overdue", "ready"]
+```
+
+This file is optional. Without it nondum knows `TODO`, `FIXME`, `HACK` and `XXX`. Here it replaces them with `TODO`, `WAITING` and `SOMEDAY`. [Configuration](/usage/config) explains each key.
+
+## List the markers
+
+Run nondum in the folder. `--today` sets the day, so that you get the same output as here:
+
+```console
+$ nondum list --today 2027-03-01
+● TODO  remove this                                                 syntax error
+  src/setup.py:1
+
+● TODO  drop the old flag                                           45 days late
+  ana · src/app.rs:1
+
+● WAITING  the upstream fix                                         10 days left
+  src/app.rs:4
+
+● SOMEDAY  a faster parser                                           unscheduled
+  src/app.rs:7
+
+○ TODO  bump the version                                              in 31 days
+  src/setup.py:2
+
+5 markers: 1 syntax error, 1 overdue, 1 ready, 1 unscheduled, 1 deferred. Files checked: 3.
+What is wrong with the syntax: nondum lint
+```
+
+Each marker shows what its date says on that day, its owner and its place.
+
+## Check the syntax
+
+```console
+$ nondum lint
+● error  TODO  remove this                                          syntax error
+         no `:` before the title
+         src/setup.py:1
+
+1 error, 0 warnings, 0 info. Files checked: 3.
+```
+
+`lint` ignores today's date. It exits with code 1 here, because it found an error.
+
+## Check the dates too
+
+```console
+$ nondum list --check --today 2027-03-01
+● error  TODO  remove this                                          syntax error
+         no `:` before the title
+         src/setup.py:1
+
+● error  TODO  drop the old flag                                    45 days late
+         ana · src/app.rs:1
+
+● warn   WAITING  the upstream fix                                  10 days left
+         src/app.rs:4
+
+● info   SOMEDAY  a faster parser                                    unscheduled
+         src/app.rs:7
+
+○        TODO  bump the version                                       in 31 days
+         src/setup.py:2
+
+2 errors (1 syntax, 1 overdue), 1 warning (ready), 1 info (unscheduled), 1 deferred. Files checked: 3.
+```
+
+`--check` gives each marker a level. An overdue marker is an error, so this also exits with code 1.
+
+## Where to go next
+
+- [Write a marker](/usage/markers): owners, dates and the body
+- [List markers](/usage/list): statuses, filters and groups
+- [Check in CI](/usage/check): levels and exit codes
+- [Remind with a GitHub issue](/usage/github-issue): hear about a date when nobody runs the check

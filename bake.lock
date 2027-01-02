@@ -97,8 +97,8 @@ editable.body = "- Keep the CLI the only interface, with no library API for Rust
 
 [managed-content."CONTRIBUTING.md"]
 template = "bakelib.factories:contributing.md"
-hash = "sha256:65b39f29a6ae2f5bbf9fbcc36485bebed6092b4f9f7879cbd63cc1acaf6e651b"
-editable.repo = "- Run the program from source: `cargo run -- --version`.\n- `bake test` runs every test of the crate, of the npm package (`nodejs/`) and of the release tooling (`tests/`), as CI does. It writes coverage to `coverage/cobertura.xml` and `nodejs/coverage/lcov.info`, which CI uploads to Codecov and SonarQube Cloud.\n- Read `docs/reference/npm.md` before changing `nodejs/` or how npm gets its packages.\n"
+hash = "sha256:a9eb13287ee1e176d4c46d92092151f9eec82ff2cdafbf2a426eea9d93a08494"
+editable.repo = "- Run the program from source: `cargo run -- --version`.\n- `bake test` runs every test of the crate, of the npm package (`nodejs/`) and of the release tooling (`tests/`), as CI does. It writes coverage to `coverage/cobertura.xml` and `nodejs/coverage/lcov.info`, which CI uploads to Codecov and SonarQube Cloud.\n- Read `docs/reference/npm.md` before changing `nodejs/` or how npm gets its packages.\n- User docs are in the root `README.md` and in `docs/site/`. A change to how nondum is used goes in both until the site is live. Read `docs/site/README.md` before changing a page.\n"
 
 [managed-content."GLOSSARY-MAP.md"]
 template = "bakelib.factories:glossary-map.md"
@@ -134,7 +134,8 @@ hash = "sha256:1d7cb7ab244a1f73bd4d8a1478e85658d87ae7d6ea8bb2517994c17711684b1f"
 
 [managed-content."docs/agents/steering.md"]
 template = "bakelib.factories:steering.md"
-hash = "sha256:97419583221d1bbc31ef887c6be954280d4d259e347ee7b41d1c732cf5031afc"
+hash = "sha256:0836421a44d6817fdfaa6c023a016ba77ef815902a484ba6cd178519e787b9e7"
+editable.repo = "| File         | Load    | Read by            | Edit when                  |\n| ------------ | ------- | ------------------ | -------------------------- |\n| `README.md`  | pointed | Explore            | Navigation, Stale steering |\n| `docs/site/` | pointed | Explore, Implement | Navigation, Stale steering |\n"
 
 [managed-content."docs/agents/triage-labels.md"]
 template = "bakelib.factories.tracker:local-markdown-triage-labels.md"
