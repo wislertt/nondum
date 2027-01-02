@@ -46,7 +46,7 @@ body line
 - The **defer date** is the day to look at the marker again. The **due date** is the last day before it counts as overdue, 14 days after the defer date unless you write it.
 - Owner and defer date go by position, in that order, or as `owner=` and `defer=` after the positions. The due date is always `due=`.
 - Dates are `YYYY-MM-DD`. An owner starts with a letter and holds letters, digits, `_` and `-`.
-- With only `due=`, the warning starts 14 days before it.
+- With only `due=`, the marker is ready 14 days before it. `due_days` in the [config](#config) changes both numbers.
 - The body is the comment lines directly below at the same indent, up to code, an empty line, an empty comment line or another marker. A comment after code has no body.
 
 `todo x` and "see the TODO list" are ordinary text. `TODO fix this`, without the colon, is a syntax error. So is `todo: x`: a marker word in the wrong case counts when `:` or `(` comes right after it.
@@ -88,7 +88,10 @@ ana = { github = "ana-example" }
 [markers.WAITING]
 require = ["defer", "link"]
 [markers.SOMEDAY]
-due = false
+due_days = false
+
+[views.daily]
+status = ["overdue", "ready"]
 ```
 
 ### lint: the syntax
@@ -143,7 +146,17 @@ What is wrong with the syntax: nondum lint
 
 The dates themselves are in `--format json`.
 
-`--group-by` puts the markers under headings with their counts, by `status`, `marker`, `owner` or `file`. Status headings stand in the order above, and the others by name, with `No owner` last.
+#### Group
+
+`--group-by` puts the markers under headings with their counts:
+
+| Group     | Order of the headings                                                     |
+| --------- | ------------------------------------------------------------------------- |
+| `status`  | as above                                                                  |
+| `marker`  | as in `nondum.toml`; the rows leave out the word                          |
+| `owner`   | by name, `No owner` last                                                  |
+| `file`    | by path                                                                   |
+| `project` | by path, `No project` last; `projects` in the [config](#config) sets them |
 
 ```console
 $ nondum list --today 2027-03-01 --group-by owner
@@ -151,6 +164,7 @@ ana 1
 
 ● TODO  drop the old flag                                           45 days late
   ana · src/app.rs:1
+
 
 No owner 4
 
@@ -170,9 +184,41 @@ No owner 4
 What is wrong with the syntax: nondum lint
 ```
 
+Name several to group within a group, the outer one first: `--group-by owner,marker` gives the headings `ana · TODO`, `No owner · TODO` and so on.
+
 `--body` and `--group-by` are for the text alone, not `--format json` or `github`. The JSON always has the body.
 
-`--due` keeps the overdue and the ready markers. `--marker TODO` and `--owner ana` keep one word or one owner, and each may be given more than once.
+#### Filter
+
+Each of these may be given more than once, and different ones narrow the list together:
+
+- `--status overdue` keeps one status: `syntax-error`, `overdue`, `ready`, `unscheduled` or `deferred`. A marker with a syntax error whose date has come counts under both.
+- `--due` is short for `--status overdue --status ready`.
+- `--marker TODO` keeps one word.
+- `--owner ana` keeps one owner. `--no-owner` keeps the markers without one, and next to `--owner` it adds them.
+
+#### Views
+
+A view is a name in `nondum.toml` for filters and a layout. `--view` uses one:
+
+```console
+$ nondum list --today 2027-03-01 --view daily
+● TODO  drop the old flag                                           45 days late
+  ana · src/app.rs:1
+
+● WAITING  the upstream fix                                         10 days left
+  src/app.rs:4
+
+2 markers: 1 overdue, 1 ready. Files checked: 3. Skipped, unknown type: 1.
+Hidden by the view daily: 3 markers. To show them: --no-view
+```
+
+- A view holds `status`, `marker`, `owner`, `no_owner`, `group_by` and `body`. Each means the same as its flag.
+- A flag you type replaces the same key of the view. `--due` replaces `status`, and `--owner` or `--no-owner` replaces both `owner` and `no_owner`.
+- When the view hides markers, the last line counts them. Markers that a typed flag hides are not in that count.
+- `default_view = "daily"` uses that view each time you run `nondum list`. `--no-view` turns it off.
+- `default_view` never applies to `--check`, `--format json` or `--format github`. A `--view` you type does. In `json` and `github` only its filters count.
+- When the paths you name use different `nondum.toml` files, no default view applies, and `--view` is an error.
 
 ### list --check: the dates and the syntax
 
@@ -196,11 +242,10 @@ $ nondum list --check --today 2027-03-01
 ○        TODO  bump the version                                       in 31 days
          src/setup.py:2
 
-5 markers: 1 syntax error, 1 overdue, 1 ready, 1 unscheduled, 1 deferred. Files checked: 3. Skipped, unknown type: 1.
-2 errors, 1 warning, 1 info.
+2 errors (1 syntax, 1 overdue), 1 warning (ready), 1 info (unscheduled), 1 deferred. Files checked: 3. Skipped, unknown type: 1.
 ```
 
-A marker with several findings stands once and counts once, at its highest level. `--marker`, `--owner`, `--due`, `--body` and `--group-by` work with it, and the totals and the exit code cover only what is shown.
+A marker with several findings stands once and counts once, at its highest level. The filters, `--view`, `--body` and `--group-by` work with it, and the totals and the exit code cover only what is shown.
 
 A flag sets the level of one finding to `info`, `warn` or `error`:
 
@@ -331,6 +376,8 @@ forbidden = ["FIXME", "HACK", "XXX"]
 exclude = ["vendor/"] # as in .gitignore, from this file's folder
 due_days = 14
 require = ["owner"] # of every marker: owner, defer, due or link
+projects = ["services/*", "web"] # folders for `--group-by project`
+default_view = "daily"
 
 [levels] # a flag wins
 unscheduled = "info"
@@ -346,8 +393,17 @@ require = ["owner", "defer", "link"] # in place of the top one
 levels = { unscheduled = "error" } # only what differs
 
 [markers.SOMEDAY]
-due = false # no due date unless written
+due_days = false # no due date unless written
 require = []
+
+[views.daily] # for `list --view daily`
+status = ["overdue", "ready"]
+group_by = ["project", "owner"]
+
+[views.mine]
+owner = ["ana"]
+no_owner = true # and the markers with no owner
+body = true
 
 [owners]
 ana = { github = "ana-example" } # who `--format github` mentions
@@ -360,6 +416,9 @@ strings = ["\""]
 ```
 
 A flag wins over a marker's own level, which wins over `[levels]`. An unknown key is an error, and so is a word that is both a marker and forbidden.
+
+- `due_days` is the number of days from the defer date to the due date. `false` sets none. A due date you write still warns, by the number at the top or 14 days before.
+- `projects` are folders, from this file's folder. `*` stands for one folder name. In a project inside another, a marker belongs to the inner one.
 
 ## Which files are read
 
