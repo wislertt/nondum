@@ -210,7 +210,7 @@ $ nondum list --today 2027-03-01 --view daily
   src/app.rs:4
 
 2 markers: 1 overdue, 1 ready. Files checked: 3. Skipped, unknown type: 1.
-Hidden by the view daily: 3 markers. To show them: --no-view
+Hidden by the view daily: 3 markers. To show them, replace --view daily with: --no-view
 ```
 
 - A view holds `status`, `marker`, `owner`, `no_owner`, `group_by` and `body`. Each means the same as its flag.

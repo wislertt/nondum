@@ -218,11 +218,16 @@ pub fn list_text(report: &Report, found: &[&Found], layout: &Layout, colour: Col
     text
 }
 
-pub fn hidden_line(view: &str, hidden: usize, colour: Colour) -> String {
+pub fn hidden_line(view: &str, typed: bool, hidden: usize, colour: Colour) -> String {
+    let view = plain(view);
     let them = if hidden == 1 { "it" } else { "them" };
+    let replace = if typed {
+        format!(", replace --view {view} with")
+    } else {
+        String::new()
+    };
     let text = format!(
-        "Hidden by the view {}: {hidden} marker{}. To show {them}:",
-        plain(view),
+        "Hidden by the view {view}: {hidden} marker{}. To show {them}{replace}:",
         plural(hidden)
     );
     format!(

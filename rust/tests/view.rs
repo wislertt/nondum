@@ -76,6 +76,17 @@ fn a_default_view_narrows_the_list_and_says_what_it_hides() {
 }
 
 #[test]
+fn a_default_view_that_hides_one_marker_says_it() {
+    let repo = repo("view-default-one");
+    repo.file("a.rs", "// HACK: loose\n");
+
+    assert_eq!(
+        hidden(&list(&repo, &[])),
+        Some("Hidden by the view daily: 1 marker. To show it: --no-view")
+    );
+}
+
+#[test]
 fn no_view_gives_the_plain_list() {
     let repo = repo("view-none");
 
@@ -105,7 +116,8 @@ fn a_view_holds_the_options_of_a_list() {
 
     assert_eq!(
         text,
-        typed + "Hidden by the view mine: 1 marker. To show it: --no-view\n"
+        typed
+            + "Hidden by the view mine: 1 marker. To show it, replace --view mine with: --no-view\n"
     );
 }
 
@@ -176,7 +188,7 @@ fn a_typed_view_narrows_a_check_and_json_too() {
     assert!(
         check.stdout.ends_with(
             "\n1 info (unscheduled). Files checked: 2.\n\
-             Hidden by the view hacks: 4 markers. To show them: --no-view\n"
+             Hidden by the view hacks: 4 markers. To show them, replace --view hacks with: --no-view\n"
         ),
         "{}",
         check.stdout

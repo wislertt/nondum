@@ -231,6 +231,7 @@ fn run(command: Command) -> Result<(String, ExitCode), String> {
             };
             let report = read(&common, flags)?;
             let is_text = matches!(format, ListFormat::Text);
+            let is_typed = view.is_some();
             let chosen = match view {
                 Some(name) => Some(typed_view(&report.configs, &name)?),
                 None if no_view || check || !is_text => None,
@@ -264,7 +265,12 @@ fn run(command: Command) -> Result<(String, ExitCode), String> {
                     let mut text = text(&report, &found, look, group_by, body);
                     if !hidden.is_empty() {
                         let colour = colour(&std::io::stdout());
-                        text.push_str(&output::hidden_line(&view_name, hidden.len(), colour));
+                        text.push_str(&output::hidden_line(
+                            &view_name,
+                            is_typed,
+                            hidden.len(),
+                            colour,
+                        ));
                     }
                     text
                 }
