@@ -12,19 +12,26 @@ hash = "sha256:47da6d0039bdb2266b75e44468c61872c054ec55ffe3fc226c4651ece16c62e0"
 
 [managed-content.".github/workflows/build.yml"]
 template = "bakelib.spaces.github_actions:build.yml"
-hash = "sha256:610b4c64b44d8838003e5e4d0c1ee86de3df0aa492d354e03ee9512ae29ae8fd"
+hash = "sha256:179d90c74b5d0eb2c49e493efbbda78315b5f9679c6fcb84f09ee20c1368a607"
+editable.pin_build_jdx_mise_action = "186c1e6956aee58542de6e7351b962c1cfdb5f59 # v5.9.0"
 
 [managed-content.".github/workflows/cd.yml"]
 template = "bakelib.spaces.github_actions:cd.yml"
-hash = "sha256:293455d69bae15298e43e5f90f1f04de7d45bd60d8fad7cd6160defde19c2b1b"
+hash = "sha256:64716e5b01f4e3de373b650af5cccc67167d59cedec6181b4684f65938251991"
+editable.pin_deploy_jdx_mise_action = "186c1e6956aee58542de6e7351b962c1cfdb5f59 # v5.9.0"
+editable.pin_deploy_jdx_mise_action_2 = "186c1e6956aee58542de6e7351b962c1cfdb5f59 # v5.9.0"
+editable.pin_deploy_jdx_mise_action_3 = "186c1e6956aee58542de6e7351b962c1cfdb5f59 # v5.9.0"
 
 [managed-content.".github/workflows/ci.yml"]
 template = "bakelib.spaces.github_actions:ci.yml"
-hash = "sha256:8d988f558c6c76cbb21e15baa8f10f260982c37ed289594d7df7f332dfe2fefe"
+hash = "sha256:478f0961b2b1b94cb1e09c03663fa0a34a68e9cea06a4b016eda6481b43bb775"
+editable.pin_deploy_jdx_mise_action = "186c1e6956aee58542de6e7351b962c1cfdb5f59 # v5.9.0"
+editable.pin_deploy_jdx_mise_action_2 = "186c1e6956aee58542de6e7351b962c1cfdb5f59 # v5.9.0"
 
 [managed-content.".github/workflows/lint.yml"]
 template = "bakelib.spaces.github_actions:lint.yml"
-hash = "sha256:b89109e822fc10e83cf601462fbd24752f957d12d588365c3028884527433aff"
+hash = "sha256:7afe0f1366ddfe1504595997fb44ddd3c656446624c94c6b45489fe9fa31d046"
+editable.pin_lint_jdx_mise_action = "186c1e6956aee58542de6e7351b962c1cfdb5f59 # v5.9.0"
 
 [managed-content.".github/workflows/report.yml"]
 template = "bakelib.spaces.github_actions:report.yml"
@@ -40,7 +47,8 @@ hash = "sha256:9377b70f41d3f50a82aff94246f213aa475e82233180c08469f42c356b08737b"
 
 [managed-content.".github/workflows/test.yml"]
 template = "bakelib.spaces.github_actions:test.yml"
-hash = "sha256:4df36291128a810dbadf660d9ee1d7dcc065117d9bbdc6ccfd4d069b08b17327"
+hash = "sha256:3e9faa087e07412c2249d8185c59733b7a830f59581b6da176c5fff5d170b54b"
+editable.pin_test_jdx_mise_action = "186c1e6956aee58542de6e7351b962c1cfdb5f59 # v5.9.0"
 
 [managed-content.".gitignore"]
 template = "bakelib.spaces.base:gitignore"
